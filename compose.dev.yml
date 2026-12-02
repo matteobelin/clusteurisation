@@ -1,10 +1,48 @@
 # Local dependencies only: the application itself runs with npm (see README).
 name: lastpair-dev
+
+x-backend: &backend
+  build: ./backend
+  image: lastpair-backend:dev
+  env_file: .env
+  environment:
+    DB_HOST: db
+    REDIS_HOST: redis
+
 services:
   db:
     image: postgres:17-alpine
     environment: { POSTGRES_DB: lastpair, POSTGRES_USER: lastpair, POSTGRES_PASSWORD: lastpair }
-    ports: ["127.0.0.1:5432:5432"]
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "lastpair"]
+      interval: 2s
+
   redis:
     image: redis:7-alpine
-    ports: ["127.0.0.1:6379:6379"]
+    ports: ["6379:6379"]
+
+  migrate:
+    <<: *backend
+    command: ["sh", "-c", "node src/migrate.js && node src/seed.js"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+
+  worker:
+    <<: *backend
+    command: ["node", "src/worker.js"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+
+  front:
+    build: ./frontend
+    image: lastpair-frontend:dev
+    ports: ["8080:8080"]
+    depends_on: [api]
