@@ -1,0 +1,10 @@
+# Local dependencies only: the application itself runs with npm (see README).
+name: lastpair-dev
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_DB: lastpair, POSTGRES_USER: lastpair, POSTGRES_PASSWORD: lastpair }
+    ports: ["127.0.0.1:5432:5432"]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]

@@ -1,0 +1,39 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setting } from '../../src/config.js'
+import { dropStatus, normalizeEmail, parseAddress, parseRegistration, shippingCents } from '../../src/domain.js'
+
+const now = new Date('2030-01-15T12:00:00Z')
+const address = { name: 'Ada', street: '1 rue du Port', zip: '44000', city: 'Nantes' }
+
+test('a drop is upcoming before its opening time', () => {
+  assert.equal(dropStatus({ opens_at: '2030-01-15T12:00:01Z', remaining: 5 }, now), 'upcoming')
+})
+
+test('an e-mail address is normalized', () => {
+  assert.equal(normalizeEmail('  Ada@Example.com '), 'ada@example.com')
+  assert.equal(normalizeEmail('ada'), null)
+})
+
+test('a password has at least 10 characters', () => {
+  assert.deepEqual(parseRegistration({ email: 'a@b.fr', password: 'short' }).errors, { password: 'invalid' })
+})
+
+test('the price of a delivery mode', () => {
+  assert.equal(shippingCents('standard'), 0)
+  assert.equal(shippingCents('express'), 990)
+  assert.equal(shippingCents('toString'), undefined)
+})
+
+test('an address reports every invalid field at once', () => {
+  assert.deepEqual(Object.keys(parseAddress({ ...address, zip: '440', city: ' ' }).errors).sort(), ['city', 'zip'])
+})
+
+test('a setting can be read from a secret file', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'lastpair-')), 'secret')
+  writeFileSync(file, 'from-file\n')
+  assert.equal(setting('DB_PASSWORD', 'x', { DB_PASSWORD_FILE: file, DB_PASSWORD: 'ignored' }), 'from-file')
+})

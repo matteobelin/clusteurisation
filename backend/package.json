@@ -1,0 +1,34 @@
+{
+  "name": "lastpair-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/api.js",
+    "worker": "node src/worker.js",
+    "migrate": "node src/migrate.js",
+    "seed": "node src/seed.js",
+    "dev": "node --env-file=../.env --watch src/api.js",
+    "dev:worker": "node --env-file=../.env --watch src/worker.js",
+    "dev:migrate": "node --env-file=../.env src/migrate.js",
+    "dev:seed": "node --env-file=../.env src/seed.js",
+    "lint": "eslint .",
+    "test": "node --test test/unit/*.test.js",
+    "test:integration": "node --test --test-concurrency=1 test/integration/*.test.js"
+  },
+  "dependencies": {
+    "cors": "2.8.5",
+    "express": "5.3.0",
+    "lodash": "4.17.20",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "prom-client": "15.1.3",
+    "redis": "6.4.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "globals": "17.14.0"
+  }
+}
