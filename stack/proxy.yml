@@ -1,0 +1,34 @@
+services:
+  traefik:
+    image: traefik:v3.5
+    command:
+      - --providers.swarm=true
+      - --providers.swarm.exposedByDefault=false
+      - --providers.swarm.network=proxy
+      - --entrypoints.web.address=:80
+      - --ping=true
+      - --log.level=INFO
+      - --accesslog=true
+    ports:
+      - target: 80
+        published: 80
+        mode: ingress
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [proxy]
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      update_config: { order: start-first, failure_action: rollback }
+
+networks:
+  proxy:
+    name: proxy
+    driver: overlay
+    attachable: true

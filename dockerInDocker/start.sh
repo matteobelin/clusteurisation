@@ -44,5 +44,12 @@ for id in $(docker exec swarm-manager docker node ls -q -f role=worker); do
   fi
 done
 
+for pair in worker1:prod worker2:preview; do
+  w=${pair%%:*}; label=${pair#*:}
+  id=$(docker exec "swarm-$w" docker info -f '{{.Swarm.NodeID}}')
+  docker exec swarm-manager docker node update --label-add db="$label" "$id" >/dev/null
+  echo "$w : label db=$label"
+done
+
 docker exec swarm-manager docker node ls
 
