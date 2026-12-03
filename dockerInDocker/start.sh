@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export MSYS_NO_PATHCONV=1
 
 cd "$(dirname "$0")"
 WORKERS="worker1 worker2"
@@ -53,6 +54,7 @@ done
 
 GITHUB_REPO=${GITHUB_REPO:-https://github.com/matteobelin/clusteurisation}
 RUNNER_NAME=${RUNNER_NAME:-swarm-manager}
+RUNNER_TOKEN=Amodifier
 
 if docker exec swarm-manager docker ps -q -f name='^github-runner$' | grep -q .; then
   echo "runner : déjà lancé"
