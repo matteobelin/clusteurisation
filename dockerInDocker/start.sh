@@ -51,5 +51,42 @@ for pair in worker1:prod worker2:preview; do
   echo "$w : label db=$label"
 done
 
+GITHUB_REPO=${GITHUB_REPO:-https://github.com/matteobelin/clusteurisation}
+RUNNER_NAME=${RUNNER_NAME:-swarm-manager}
+
+if docker exec swarm-manager docker ps -q -f name='^github-runner$' | grep -q .; then
+  echo "runner : déjà lancé"
+elif docker exec swarm-manager docker ps -aq -f name='^github-runner$' | grep -q . \
+  && docker exec swarm-manager docker volume inspect github-runner-data >/dev/null 2>&1; then
+  docker exec swarm-manager docker start github-runner >/dev/null
+  echo "runner : redémarré"
+elif [ -z "${RUNNER_TOKEN:-}" ] && [ -z "${GITHUB_PAT:-}" ]; then
+  echo "runner : ignoré (définir RUNNER_TOKEN ou GITHUB_PAT pour l'enregistrer)"
+else
+  docker exec swarm-manager docker rm -f github-runner >/dev/null 2>&1 || true
+  if [ -n "${RUNNER_TOKEN:-}" ]; then
+    auth=(-e RUNNER_TOKEN="$RUNNER_TOKEN")
+  else
+    auth=(-e ACCESS_TOKEN="$GITHUB_PAT")
+  fi
+  docker exec swarm-manager docker run -d \
+    --name github-runner \
+    --restart unless-stopped \
+    -e REPO_URL="$GITHUB_REPO" \
+    -e RUNNER_NAME="$RUNNER_NAME" \
+    -e RUNNER_SCOPE=repo \
+    -e LABELS=swarm,manager \
+    -e RUNNER_WORKDIR=/tmp/github-runner \
+    -e CONFIGURED_ACTIONS_RUNNER_FILES_DIR=/runner/data \
+    -e DISABLE_AUTO_UPDATE=true \
+    "${auth[@]}" \
+    -v /var/run/docker.sock:/var/run/docker.sock \
+    -v /tmp/github-runner:/tmp/github-runner \
+    -v github-runner-data:/runner/data \
+    -v /stack:/stack:ro \
+    myoung34/github-runner:latest >/dev/null
+  echo "runner : enregistré sur $GITHUB_REPO (labels self-hosted, swarm, manager)"
+fi
+
 docker exec swarm-manager docker node ls
 
