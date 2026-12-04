@@ -1,4 +1,4 @@
-import _ from 'lodash'
+const PUBLIC_DROP_FIELDS = ['id', 'name', 'description', 'color', 'price_cents', 'stock', 'remaining', 'opens_at']
 
 export function dropStatus(drop, now = new Date()) {
   if (new Date(drop.opens_at) > now) return 'upcoming'
@@ -6,7 +6,9 @@ export function dropStatus(drop, now = new Date()) {
 }
 
 export function presentDrop(drop, now = new Date()) {
-  return { ..._.pick(drop, ['id', 'name', 'description', 'color', 'price_cents', 'stock', 'remaining', 'opens_at']), status: dropStatus(drop, now) }
+  // Équivalent de _.pick : seulement les champs publics présents dans la ligne
+  const fields = Object.fromEntries(PUBLIC_DROP_FIELDS.filter((key) => key in drop).map((key) => [key, drop[key]]))
+  return { ...fields, status: dropStatus(drop, now) }
 }
 
 export function normalizeEmail(value) {

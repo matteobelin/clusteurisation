@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node src/api.js",
     "worker": "node src/worker.js",
@@ -20,7 +22,6 @@
   "dependencies": {
     "cors": "2.8.5",
     "express": "5.3.0",
-    "lodash": "4.17.20",
     "pg": "8.23.1",
     "pino": "10.4.0",
     "prom-client": "15.1.3",
