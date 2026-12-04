@@ -1,6 +1,6 @@
 services:
   traefik:
-    image: traefik:v3.5
+    image: mirror.gcr.io/library/traefik:v3.5
     command:
       - --providers.swarm=true
       - --providers.swarm.exposedByDefault=false

@@ -1,7 +1,7 @@
 # Cluster Swarm de test : 1 manager, 2 workers, en Docker-in-Docker.
 services:
   manager:
-    image: docker:28-dind
+    image: mirror.gcr.io/library/docker:28-dind
     container_name: swarm-manager
     hostname: manager
     privileged: true
@@ -13,7 +13,7 @@ services:
       DOCKER_TLS_CERTDIR: ""
 
   worker1:
-    image: docker:28-dind
+    image: mirror.gcr.io/library/docker:28-dind
     container_name: swarm-worker1
     hostname: worker1
     privileged: true
@@ -21,7 +21,7 @@ services:
       DOCKER_TLS_CERTDIR: ""
 
   worker2:
-    image: docker:28-dind
+    image: mirror.gcr.io/library/docker:28-dind
     container_name: swarm-worker2
     hostname: worker2
     privileged: true

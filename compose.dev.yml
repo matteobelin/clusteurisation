@@ -11,7 +11,7 @@ x-backend: &backend
 
 services:
   db:
-    image: postgres:17-alpine
+    image: mirror.gcr.io/library/postgres:17-alpine
     environment: { POSTGRES_DB: lastpair, POSTGRES_USER: lastpair, POSTGRES_PASSWORD: lastpair }
     ports: ["5432:5432"]
     healthcheck:
@@ -19,7 +19,7 @@ services:
       interval: 2s
 
   redis:
-    image: redis:7-alpine
+    image: mirror.gcr.io/library/redis:7-alpine
     ports: ["6379:6379"]
 
   migrate:

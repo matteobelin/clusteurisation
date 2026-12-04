@@ -34,6 +34,8 @@ for w in $WORKERS; do
   fi
   if [ "$state" != "inactive" ]; then
     docker exec "swarm-$w" docker swarm leave --force >/dev/null
+    echo "$w : inactif, suppression dans le Swarm"
+
   fi
   docker exec "swarm-$w" docker swarm join --token "$TOKEN" manager:2377 >/dev/null
   echo "$w : a rejoint le Swarm"
@@ -49,12 +51,17 @@ for pair in worker1:prod worker2:preview; do
   w=${pair%%:*}; label=${pair#*:}
   id=$(docker exec "swarm-$w" docker info -f '{{.Swarm.NodeID}}')
   docker exec swarm-manager docker node update --label-add db="$label" "$id" >/dev/null
-  echo "$w : label db=$label"
+  echo "$w : $label"
 done
+
+if [ -f .env ]; then
+  set -a; . ./.env; set +a
+fi
+
 
 GITHUB_REPO=${GITHUB_REPO:-https://github.com/matteobelin/clusteurisation}
 RUNNER_NAME=${RUNNER_NAME:-swarm-manager}
-RUNNER_TOKEN=Amodifier
+RUNNER_TOKEN=${RUNNER_TOKEN:-}
 
 if docker exec swarm-manager docker ps -q -f name='^github-runner$' | grep -q .; then
   echo "runner : déjà lancé"
@@ -80,13 +87,14 @@ else
     -e LABELS=swarm,manager \
     -e RUNNER_WORKDIR=/tmp/github-runner \
     -e CONFIGURED_ACTIONS_RUNNER_FILES_DIR=/runner/data \
+    -e DISABLE_AUTOMATIC_DEREGISTRATION=true \
     -e DISABLE_AUTO_UPDATE=true \
     "${auth[@]}" \
     -v /var/run/docker.sock:/var/run/docker.sock \
     -v /tmp/github-runner:/tmp/github-runner \
     -v github-runner-data:/runner/data \
     -v /stack:/stack:ro \
-    myoung34/github-runner:latest >/dev/null
+    mirror.gcr.io/myoung34/github-runner:latest >/dev/null
   echo "runner : enregistré sur $GITHUB_REPO (labels self-hosted, swarm, manager)"
 fi
 
