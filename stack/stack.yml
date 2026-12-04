@@ -43,6 +43,8 @@ services:
     command: ["sh", "-c", "node src/migrate.js && node src/seed.js"]
     deploy:
       restart_policy: { condition: on-failure, delay: 5s, max_attempts: 20 }
+      # Tâche ponctuelle : elle s'arrête une fois finie, ce que Swarm prend pour un échec pendant une mise à jour
+      update_config: { failure_action: continue }
 
   api:
     <<: *backend
