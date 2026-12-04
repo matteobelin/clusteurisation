@@ -3,3 +3,4 @@ test
 Dockerfile
 .dockerignore
 eslint.config.js
+.env*
