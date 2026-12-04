@@ -32,11 +32,18 @@ services:
     deploy:
       placement:
         constraints: ["node.labels.db == ${DB_LABEL}"]
-
+      resources:
+        limits:       { cpus: "${DB_CPU:-1}", memory: "${DB_MEM:-512M}" }
+        reservations: { cpus: "0.1", memory: 128M }
+        
   redis:
     image: mirror.gcr.io/library/redis:7-alpine
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
     networks: [backend]
+    deploy:
+      resources:
+        limits:       { cpus: "0.25", memory: 128M }
+        reservations: { cpus: "0.05", memory: 32M }
 
   migrate:
     <<: *backend
@@ -45,7 +52,9 @@ services:
       restart_policy: { condition: on-failure, delay: 5s, max_attempts: 20 }
       # Tâche ponctuelle : elle s'arrête une fois finie, ce que Swarm prend pour un échec pendant une mise à jour
       update_config: { failure_action: continue }
-
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+        
   api:
     <<: *backend
     healthcheck:
@@ -56,6 +65,9 @@ services:
     deploy:
       <<: *rolling
       replicas: ${API_REPLICAS:-2}
+      resources:
+        limits:       { cpus: "${API_CPU:-0.5}", memory: "${API_MEM:-256M}" }
+        reservations: { cpus: "0.1", memory: 96M }
 
   worker:
     <<: *backend
@@ -63,7 +75,9 @@ services:
     stop_grace_period: 30s
     deploy:
       <<: *rolling
-
+      resources:
+              limits:       { cpus: "${WORKER_CPU:-0.5}", memory: "${WORKER_MEM:-256M}" }
+              reservations: { cpus: "0.1", memory: 96M }
   front:
     image: ${FRONTEND_IMAGE}
     networks: [backend, proxy]
@@ -73,6 +87,9 @@ services:
     deploy:
       <<: *rolling
       replicas: ${FRONT_REPLICAS:-2}
+      resources:
+        limits:       { cpus: "0.25", memory: 64M }
+        reservations: { cpus: "0.05", memory: 16M }
       labels:
         - traefik.enable=true
         - traefik.http.routers.${ENV_NAME}.rule=Host(`${HOST}`)
