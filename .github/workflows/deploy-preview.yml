@@ -6,7 +6,7 @@ name: Deploy preview
 #   images  lastpair-<app>-preview-pr:<sha>
 on:
   workflow_run:
-    workflows: ["Build & push images"]
+    workflows: ["CI/CD"]
     types: [completed]
   pull_request:
     types: [closed]
