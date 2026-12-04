@@ -1,3 +1,0 @@
-# Étiquettes de nos runners auto-hébergés (dockerInDocker/start.sh), pour actionlint
-self-hosted-runner:
-  labels: [swarm, manager]

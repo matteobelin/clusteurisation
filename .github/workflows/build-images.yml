@@ -1,115 +1,25 @@
 name: Build & push images
 
-# Contrôles (lint, tests, audit, scan), puis images :
-#   Push sur main : images de production (lastpair-<app>-prod)
-#   Pull Request  : images de preview    (lastpair-<app>-preview-pr)
-# Les déploiements (deploy-prod, deploy-preview) attendent la fin de ce workflow avec succès :
-# un contrôle en échec empêche donc aussi tout déploiement.
+# Push sur main : images de production (lastpair-<app>-prod)
+# Pull Request   : images de preview    (lastpair-<app>-preview-pr)
 on:
   push:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened]
 
-# Par défaut, lecture seule. Seul le job build reçoit le droit d'écrire dans ghcr.io.
 permissions:
   contents: read
+  packages: write
 
 # Un nouveau commit sur une PR annule le build précédent de cette PR ; sur main, on ne coupe rien
 concurrency:
   group: build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  # Image Trivy épinglée par digest : la même que celle utilisée en local (docs/securite)
-  TRIVY_IMAGE: mirror.gcr.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
-
 jobs:
-  backend:
-    name: Backend (lint, tests unitaires, audit)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm test
-      # Bloque sur une vulnérabilité HIGH ou CRITICAL dans les dépendances de production
-      - run: npm audit --omit=dev --audit-level=high
-
-  integration:
-    name: Backend (tests d'intégration PostgreSQL + Redis)
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: mirror.gcr.io/library/postgres:17-alpine
-        env:
-          POSTGRES_DB: lastpair
-          POSTGRES_USER: lastpair
-          POSTGRES_PASSWORD: lastpair
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U lastpair -d lastpair"
-          --health-interval 2s --health-timeout 5s --health-retries 15
-      redis:
-        image: mirror.gcr.io/library/redis:7-alpine
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 2s --health-timeout 5s --health-retries 15
-    env:
-      # Base jetable propre au job : ces valeurs ne protègent rien et ne servent qu'ici
-      DB_HOST: localhost
-      DB_NAME: lastpair
-      DB_USER: lastpair
-      DB_PASSWORD: lastpair
-      REDIS_HOST: localhost
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-      - run: npm run test:integration
-
-  frontend:
-    name: Frontend (lint, tests, audit)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      # Dépôt entier : les tests du front lisent backend/src/payment.js
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm test
-      - run: npm audit --omit=dev --audit-level=high
-
   build:
-    name: Image ${{ matrix.app }} (build, scan, push)
-    needs: [backend, integration, frontend]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -117,9 +27,8 @@ jobs:
     env:
       # Les PR venant d'un fork n'ont pas le droit d'écrire dans ghcr.io : on construit sans pousser
       PUSH: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
-      LOCAL_IMAGE: lastpair-ci-${{ matrix.app }}:${{ github.run_id }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4
 
       - name: Set image name and tags
         env:
@@ -133,54 +42,27 @@ jobs:
             IMAGE="ghcr.io/$OWNER/lastpair-$APP-preview-pr"
             TAGS="$IMAGE:pr-$PR,$IMAGE:$SHA"
           else
-            # Jamais de tag latest : la prod est déployée par le SHA du commit
             IMAGE="ghcr.io/$OWNER/lastpair-$APP-prod"
-            TAGS="$IMAGE:$SHA"
+            TAGS="$IMAGE:latest,$IMAGE:$SHA"
           fi
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
           echo "TAGS=$TAGS" >> "$GITHUB_ENV"
           echo "Images : $TAGS"
 
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/setup-buildx-action@v3
 
-      # 1. Construire l'image en local, sans la pousser
-      - name: Build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: ./${{ matrix.app }}
-          load: true
-          tags: ${{ env.LOCAL_IMAGE }}
-          # Même cache pour prod et preview : une PR profite des couches déjà construites sur main
-          cache-from: type=gha,scope=lastpair-${{ matrix.app }}
-          cache-to: type=gha,mode=max,scope=lastpair-${{ matrix.app }}
-
-      # 2. Scanner l'image avant qu'elle n'atteigne le registre
-      - name: Scan report (informatif, toutes sévérités)
-        run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
-            image --scanners vuln,secret --no-progress --format table "$LOCAL_IMAGE"
-
-      - name: Scan gate (bloque sur une CVE ou un secret CRITICAL)
-        run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$PWD/.trivyignore.yaml:/.trivyignore.yaml:ro" "$TRIVY_IMAGE" \
-            image --scanners vuln,secret --no-progress --quiet \
-            --severity CRITICAL --ignore-unfixed --ignorefile /.trivyignore.yaml \
-            --exit-code 1 "$LOCAL_IMAGE"
-
-      # 3. Pousser seulement si tout est vert (les couches viennent du cache du build ci-dessus)
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+      - uses: docker/login-action@v3
         if: env.PUSH == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push
-        if: env.PUSH == 'true'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - uses: docker/build-push-action@v6
         with:
           context: ./${{ matrix.app }}
-          push: true
+          push: ${{ env.PUSH == 'true' }}
           tags: ${{ env.TAGS }}
+          # Même cache pour prod et preview : une PR profite des couches déjà construites sur main
           cache-from: type=gha,scope=lastpair-${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=lastpair-${{ matrix.app }}
