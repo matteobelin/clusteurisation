@@ -5,6 +5,9 @@ export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")"
 WORKERS="worker1 worker2"
 
+# Sous Windows, docker exec peut écrire "failed to get console mode..." dans stdout : on le filtre
+dx() { docker exec "$@" | tr -d '\r' | { grep -v '^failed to get console mode' || true; }; }
+
 docker compose up -d
 
 for node in manager $WORKERS; do
@@ -17,39 +20,39 @@ for node in manager $WORKERS; do
   echo " : prêt"
 done
 
-if [ "$(docker exec swarm-manager docker info -f '{{.Swarm.LocalNodeState}}')" = "active" ]; then
+if [ "$(dx swarm-manager docker info -f '{{.Swarm.LocalNodeState}}')" = "active" ]; then
   echo "manager : Swarm déjà créé"
 else
   docker exec swarm-manager docker swarm init >/dev/null
   echo "manager : Swarm créé"
 fi
-TOKEN=$(docker exec swarm-manager docker swarm join-token -q worker)
+TOKEN=$(dx swarm-manager docker swarm join-token -q worker)
 
 for w in $WORKERS; do
-  state=$(docker exec "swarm-$w" docker info -f '{{.Swarm.LocalNodeState}}')
-  id=$(docker exec "swarm-$w" docker info -f '{{.Swarm.NodeID}}')
+  state=$(dx "swarm-$w" docker info -f '{{.Swarm.LocalNodeState}}')
+  id=$(dx "swarm-$w" docker info -f '{{.Swarm.NodeID}}')
   if [ "$state" = "active" ] && docker exec swarm-manager docker node inspect "$id" >/dev/null 2>&1; then
     echo "$w : déjà dans le Swarm"
     continue
   fi
   if [ "$state" != "inactive" ]; then
-    docker exec "swarm-$w" docker swarm leave --force >/dev/null
-    echo "$w : inactif, suppression dans le Swarm"
+    echo "$w : état '$state', on quitte l'ancien Swarm"
+    docker exec "swarm-$w" docker swarm leave --force >/dev/null 2>&1 || true
 
   fi
   docker exec "swarm-$w" docker swarm join --token "$TOKEN" manager:2377 >/dev/null
   echo "$w : a rejoint le Swarm"
 done
 
-for id in $(docker exec swarm-manager docker node ls -q -f role=worker); do
-  if [ "$(docker exec swarm-manager docker node inspect -f '{{.Status.State}}' "$id")" = "down" ]; then
+for id in $(dx swarm-manager docker node ls -q -f role=worker); do
+  if [ "$(dx swarm-manager docker node inspect -f '{{.Status.State}}' "$id")" = "down" ]; then
     docker exec swarm-manager docker node rm "$id" >/dev/null
   fi
 done
 
 for pair in worker1:prod worker2:preview; do
   w=${pair%%:*}; label=${pair#*:}
-  id=$(docker exec "swarm-$w" docker info -f '{{.Swarm.NodeID}}')
+  id=$(dx "swarm-$w" docker info -f '{{.Swarm.NodeID}}')
   docker exec swarm-manager docker node update --label-add db="$label" "$id" >/dev/null
   echo "$w : $label"
 done
@@ -63,9 +66,9 @@ GITHUB_REPO=${GITHUB_REPO:-https://github.com/matteobelin/clusteurisation}
 RUNNER_NAME=${RUNNER_NAME:-swarm-manager}
 RUNNER_TOKEN=${RUNNER_TOKEN:-}
 
-if docker exec swarm-manager docker ps -q -f name='^github-runner$' | grep -q .; then
+if dx swarm-manager docker ps -q -f name='^github-runner$' | grep -q .; then
   echo "runner : déjà lancé"
-elif docker exec swarm-manager docker ps -aq -f name='^github-runner$' | grep -q . \
+elif dx swarm-manager docker ps -aq -f name='^github-runner$' | grep -q . \
   && docker exec swarm-manager docker volume inspect github-runner-data >/dev/null 2>&1; then
   docker exec swarm-manager docker start github-runner >/dev/null
   echo "runner : redémarré"
