@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setting } from '../../src/config.js'
-import { dropStatus, normalizeEmail, parseAddress, parseRegistration, shippingCents } from '../../src/domain.js'
+import { dropStatus, normalizeEmail, presentDrop, parseAddress, parseRegistration, shippingCents } from '../../src/domain.js'
 
 const now = new Date('2030-01-15T12:00:00Z')
 const address = { name: 'Ada', street: '1 rue du Port', zip: '44000', city: 'Nantes' }
@@ -36,4 +36,13 @@ test('a setting can be read from a secret file', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'lastpair-')), 'secret')
   writeFileSync(file, 'from-file\n')
   assert.equal(setting('DB_PASSWORD', 'x', { DB_PASSWORD_FILE: file, DB_PASSWORD: 'ignored' }), 'from-file')
+})
+
+test('a drop sent to buyers exposes only its public fields', () => {
+  const row = { id: 7, name: 'Air', description: 'd', color: '#000', price_cents: 9900, stock: 10, remaining: 3,
+    opens_at: '2030-01-15T11:00:00Z', internal_note: 'secret', created_by: 42 }
+  assert.deepEqual(presentDrop(row, now), {
+    id: 7, name: 'Air', description: 'd', color: '#000', price_cents: 9900, stock: 10, remaining: 3,
+    opens_at: '2030-01-15T11:00:00Z', status: 'live',
+  })
 })
