@@ -1,0 +1,127 @@
+name: Deploy preview
+
+# Une preview par PR, isolée par son numéro :
+#   stack   lastpair-pr-<N>  (réseaux et volumes préfixés, donc base et Redis propres à la PR)
+#   URL     http://preview.pr-<N>.localhost
+#   images  lastpair-<app>-preview-pr:<sha>
+on:
+  workflow_run:
+    workflows: ["Build & push images"]
+    types: [completed]
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# Un seul déploiement à la fois par PR ; deux PR différentes ne se bloquent pas
+concurrency:
+  group: preview-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Uniquement les builds de PR réussis. pull_requests est vide pour une PR venant d'un fork :
+    # son code ne tourne jamais sur notre runner.
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.pull_requests[0].number
+    runs-on: [self-hosted, swarm, manager]
+    env:
+      PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # Si la PR a été fermée pendant le build, on ne recrée pas une preview qui vient d'être supprimée
+      - name: Check the PR is still open
+        id: pr
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data } = await github.rest.pulls.get({ ...context.repo, pull_number: Number(process.env.PR) })
+            core.setOutput('open', String(data.state === 'open'))
+
+      - uses: actions/checkout@v4
+        if: steps.pr.outputs.open == 'true'
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Deploy proxy
+        if: steps.pr.outputs.open == 'true'
+        run: docker stack deploy -c stack/proxy.yml --detach=false proxy
+
+      - name: Deploy preview stack
+        if: steps.pr.outputs.open == 'true'
+        env:
+          DB_LABEL: preview
+          DB_NAME: lastpair
+          DB_USER: lastpair
+          DB_PASSWORD: ${{ secrets.PREVIEW_DB_PASSWORD }}
+          REDIS_PASSWORD: ${{ secrets.PREVIEW_REDIS_PASSWORD }}
+          ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
+          LOAD_TEST: "false"
+          API_REPLICAS: "1"
+          FRONT_REPLICAS: "1"
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          export ENV_NAME="pr-$PR"
+          export HOST="preview.pr-$PR.localhost"
+          export APP_VERSION="$SHA"
+          export BACKEND_IMAGE="ghcr.io/$OWNER/lastpair-backend-preview-pr:$SHA"
+          export FRONTEND_IMAGE="ghcr.io/$OWNER/lastpair-frontend-preview-pr:$SHA"
+          echo "Preview PR #$PR : $BACKEND_IMAGE et $FRONTEND_IMAGE sur http://$HOST"
+          docker stack deploy -c stack/stack.yml --detach=false "lastpair-pr-$PR"
+
+      - name: Comment the preview URL on the PR
+        if: steps.pr.outputs.open == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = Number(process.env.PR)
+            const marker = '<!-- lastpair-preview -->'
+            const body = `${marker}\nPreview déployée : http://preview.pr-${pr}.localhost\n\nCommit : \`${process.env.SHA}\``
+            const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: pr })
+            const mine = comments.find((c) => c.body?.includes(marker))
+            if (mine) await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body })
+            else await github.rest.issues.createComment({ ...context.repo, issue_number: pr, body })
+
+  cleanup:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: [self-hosted, swarm, manager]
+    env:
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      # Aucun checkout : on n'exécute pas le code de la PR ici
+      - name: Remove the preview stack
+        run: |
+          STACK="lastpair-pr-$PR"
+          docker stack rm "$STACK" || true
+          # Attendre que les conteneurs et réseaux soient partis avant de toucher aux volumes
+          for _ in $(seq 60); do
+            [ -z "$(docker service ls -q -f label=com.docker.stack.namespace=$STACK)" ] \
+              && [ -z "$(docker network ls -q -f label=com.docker.stack.namespace=$STACK)" ] && break
+            sleep 2
+          done
+
+      # Le volume de la base vit sur le nœud qui l'a hébergée : un job global le supprime sur chaque nœud
+      - name: Remove the preview volumes on every node
+        run: |
+          JOB="cleanup-pr-$PR"
+          docker service rm "$JOB" >/dev/null 2>&1 || true
+          docker service create --detach=false --name "$JOB" --mode global-job \
+            --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
+            mirror.gcr.io/library/docker:28-cli \
+            sh -c "docker volume ls -q -f label=com.docker.stack.namespace=lastpair-pr-$PR | xargs -r docker volume rm -f"
+          docker service rm "$JOB"
+
+      - name: Update the PR comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = Number(process.env.PR)
+            const marker = '<!-- lastpair-preview -->'
+            const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: pr })
+            const mine = comments.find((c) => c.body?.includes(marker))
+            if (mine) await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body: `${marker}\nPreview supprimée (PR fermée).` })
