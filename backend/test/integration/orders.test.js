@@ -95,6 +95,36 @@ test('checkout: refused payment, second try, then paid', async () => {
   assert.ok((await row(drop)).consistent)
 })
 
+// Protège l'invariant du drop : une paire remise en vente ne peut être vendue qu'une fois
+test('a pair given back goes to exactly one of the buyers rushing for it', async () => {
+  const drop = await newDrop({ stock: 1 })
+  const [first, ...others] = await createTestBuyers(21)
+  const { id } = await (await reserve(drop, first)).json()
+  assert.equal((await reserve(drop, others[0])).status, 409, 'sold out while the pair is held')
+  assert.equal((await call('POST', `/api/orders/${id}/cancel`, first)).status, 204)
+  const answers = await Promise.all(others.map((t) => reserve(drop, t)))
+  assert.equal(answers.filter((r) => r.status === 201).length, 1)
+  assert.equal(answers.filter((r) => r.status === 409).length, 19)
+  const r = await row(drop)
+  assert.equal(r.remaining, 0)
+  assert.ok(r.consistent)
+})
+
+test('a paid order cannot be cancelled: its pair never goes back on sale', async () => {
+  const drop = await newDrop({ stock: 1 })
+  const [buyer, other] = await createTestBuyers(2)
+  const { id } = await (await reserve(drop, buyer)).json()
+  await fill(id, buyer)
+  assert.equal((await pay(id, buyer)).status, 202)
+  assert.equal((await call('POST', `/api/orders/${id}/cancel`, buyer)).status, 409, 'not while the payment is pending')
+  assert.equal(await settleOrder(id), true)
+  assert.equal((await call('POST', `/api/orders/${id}/cancel`, buyer)).status, 409, 'not once paid')
+  assert.equal((await reserve(drop, other)).status, 409)
+  const r = await row(drop)
+  assert.equal(r.remaining, 0)
+  assert.ok(r.consistent)
+})
+
 test('the size is required, and can be changed while the pair is held', async () => {
   const drop = await newDrop()
   const [token] = await createTestBuyers(1)
