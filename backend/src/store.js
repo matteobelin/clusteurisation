@@ -91,9 +91,10 @@ const ORDER = `SELECT o.id, o.number, o.status, o.price_cents, o.shipping_cents,
   o.card_last4, o.payment_code, o.payment_error, o.created_at, o.expires_at, o.settled_at, d.id AS drop_id, d.name AS drop_name, d.color
   FROM orders o JOIN drops d ON d.id = o.drop_id`
 
-export async function getOrder(id) {
+/** An order of this user only: someone else's order is "not found". */
+export async function getOrder(id, userId) {
   if (!isId(id)) return undefined
-  return (await pool.query(`${ORDER} WHERE o.id = $1`, [id])).rows[0]
+  return (await pool.query(`${ORDER} WHERE o.id = $1 AND o.user_id = $2`, [id, userId])).rows[0]
 }
 
 export async function listOrders(userId) {

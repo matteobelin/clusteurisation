@@ -1,9 +1,15 @@
 name: Deploy preview
 
 # Une preview par PR, isolée par son numéro :
-#   stack   lastpair-pr-<N>  (réseaux et volumes préfixés, donc base et Redis propres à la PR)
-#   URL     http://preview.pr-<N>.localhost
-#   images  lastpair-<app>-preview-pr:<sha>
+#   stack    lastpair-pr-<N>  (réseaux, volumes et secrets préfixés : base et Redis propres à la PR)
+#   URL      http://pr-<N>.localhost
+#   images   lastpair-<app>-preview-pr:<sha>
+#   secrets  générés au premier déploiement de la PR, différents de la prod et des autres previews
+#
+# Sécurité : ce workflow tourne sur le runner du manager, qui a le socket Docker (tout le cluster).
+# Il n'exécute donc AUCUN fichier de la PR : stack, proxy et scripts viennent de main (relus).
+# Seules les images de la PR tournent, dans leur stack, sans accès à Docker
+# (voir docs/securite/code-non-relu.md).
 on:
   workflow_run:
     workflows: ["CI/CD"]
@@ -43,36 +49,22 @@ jobs:
             const { data } = await github.rest.pulls.get({ ...context.repo, pull_number: Number(process.env.PR) })
             core.setOutput('open', String(data.state === 'open'))
 
+      # La branche par défaut, pas le commit de la PR : une PR ne peut pas modifier
+      # stack.yml (monter le socket Docker, rejoindre un réseau de prod…) pour la preview
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.pr.outputs.open == 'true'
         with:
-          ref: ${{ env.SHA }}
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
-      - name: Deploy proxy
+      - name: Deploy preview (scripts/deploy-env.sh)
         if: steps.pr.outputs.open == 'true'
-        run: docker stack deploy -c stack/proxy.yml --detach=false proxy
-
-      - name: Deploy preview stack
-        if: steps.pr.outputs.open == 'true'
-        env:
-          DB_LABEL: preview
-          DB_NAME: lastpair
-          DB_USER: lastpair
-          DB_PASSWORD: ${{ secrets.PREVIEW_DB_PASSWORD }}
-          REDIS_PASSWORD: ${{ secrets.PREVIEW_REDIS_PASSWORD }}
-          ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
-          LOAD_TEST: "false"
-          API_REPLICAS: "1"
-          FRONT_REPLICAS: "1"
         run: |
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
-          export ENV_NAME="pr-$PR"
-          export HOST="preview.pr-$PR.localhost"
           export APP_VERSION="$SHA"
           export BACKEND_IMAGE="ghcr.io/$OWNER/lastpair-backend-preview-pr:$SHA"
           export FRONTEND_IMAGE="ghcr.io/$OWNER/lastpair-frontend-preview-pr:$SHA"
-          echo "Preview PR #$PR : $BACKEND_IMAGE et $FRONTEND_IMAGE sur http://$HOST"
-          docker stack deploy -c stack/stack.yml --detach=false "lastpair-pr-$PR"
+          sh scripts/deploy-env.sh "pr-$PR"
 
       - name: Comment the preview URL on the PR
         if: steps.pr.outputs.open == 'true'
@@ -81,7 +73,7 @@ jobs:
           script: |
             const pr = Number(process.env.PR)
             const marker = '<!-- lastpair-preview -->'
-            const body = `${marker}\nPreview déployée : http://preview.pr-${pr}.localhost\n\nCommit : \`${process.env.SHA}\``
+            const body = `${marker}\nPreview déployée : http://pr-${pr}.localhost\n\nCommit : \`${process.env.SHA}\``
             const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: pr })
             const mine = comments.find((c) => c.body?.includes(marker))
             if (mine) await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body })
@@ -93,28 +85,15 @@ jobs:
     env:
       PR: ${{ github.event.pull_request.number }}
     steps:
-      # Aucun checkout : on n'exécute pas le code de la PR ici
-      - name: Remove the preview stack
-        run: |
-          STACK="lastpair-pr-$PR"
-          docker stack rm "$STACK" || true
-          # Attendre que les conteneurs et réseaux soient partis avant de toucher aux volumes
-          for _ in $(seq 60); do
-            [ -z "$(docker service ls -q -f "label=com.docker.stack.namespace=$STACK")" ] \
-              && [ -z "$(docker network ls -q -f "label=com.docker.stack.namespace=$STACK")" ] && break
-            sleep 2
-          done
+      # Le script de main, jamais celui de la PR
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
-      # Le volume de la base vit sur le nœud qui l'a hébergée : un job global le supprime sur chaque nœud
-      - name: Remove the preview volumes on every node
-        run: |
-          JOB="cleanup-pr-$PR"
-          docker service rm "$JOB" >/dev/null 2>&1 || true
-          docker service create --detach=false --name "$JOB" --mode global-job \
-            --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
-            mirror.gcr.io/library/docker:28-cli \
-            sh -c "docker volume ls -q -f label=com.docker.stack.namespace=lastpair-pr-$PR | xargs -r docker volume rm -f"
-          docker service rm "$JOB"
+      # Services, réseaux, secrets, configs, puis volumes sur chaque nœud
+      - name: Remove the preview (scripts/remove-env.sh)
+        run: sh scripts/remove-env.sh "pr-$PR"
 
       - name: Update the PR comment
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0

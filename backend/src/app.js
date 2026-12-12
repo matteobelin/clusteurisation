@@ -1,6 +1,6 @@
 import express from 'express'
-import cors from 'cors'
 import os from 'node:os'
+import { timingSafeEqual } from 'node:crypto'
 import { Counter, Histogram, Registry, collectDefaultMetrics } from 'prom-client'
 import { config } from './config.js'
 import { log } from './log.js'
@@ -19,7 +19,10 @@ export function createApp({ redis, events = new Set(), state = { stopping: false
   const duration = new Histogram({ name: 'http_request_duration_seconds', help: 'HTTP request duration', labelNames: ['method', 'route', 'status'], registers: [registry] })
   const orders = new Counter({ name: 'lastpair_orders_total', help: 'Orders by result', labelNames: ['result'], registers: [registry] })
 
-  app.use(cors())
+  // Sécurité : pas de bannière « X-Powered-By: Express » qui annonce la technologie aux attaquants
+  app.disable('x-powered-by')
+  // Sécurité : plus de cors() ouvert à toutes les origines. Le front appelle l'API sur la même origine
+  // (nginx en production, proxy de Vite en développement) : aucun autre site n'a à l'appeler.
   app.use(express.json())
   app.use((req, res, next) => {
     const end = duration.startTimer()
@@ -134,7 +137,8 @@ export function createApp({ redis, events = new Set(), state = { stopping: false
   })
   app.get('/api/orders', signedIn, async (req, res) => res.json(await store.listOrders(req.user.id)))
   app.get('/api/orders/:id', signedIn, async (req, res) => {
-    const order = await store.getOrder(req.params.id)
+    // Sécurité : seulement les commandes du compte connecté (avant : n'importe quelle commande par son id)
+    const order = await store.getOrder(req.params.id, req.user.id)
     if (!order) return res.status(404).json({ error: 'order_not_found' })
     res.json(order)
   })
@@ -188,8 +192,15 @@ export function createApp({ redis, events = new Set(), state = { stopping: false
     req.on('close', () => events.delete(res))
   })
 
-  const admin = (req, res, next) =>
-    req.get('x-admin-token') === config.adminToken ? next() : res.status(401).json({ error: 'unauthorized' })
+  // Sécurité : aucun jeton par défaut (avant : « admin »). Sans ADMIN_TOKEN, l'administration est fermée.
+  // Comparaison en temps constant, pour ne pas laisser deviner le jeton caractère par caractère.
+  const adminToken = config.adminToken ? Buffer.from(config.adminToken) : undefined
+  const isAdmin = (given) => {
+    if (!adminToken || typeof given !== 'string') return false
+    const candidate = Buffer.from(given)
+    return candidate.length === adminToken.length && timingSafeEqual(candidate, adminToken)
+  }
+  const admin = (req, res, next) => (isAdmin(req.get('x-admin-token')) ? next() : res.status(401).json({ error: 'unauthorized' }))
 
   app.post('/api/admin/drops', admin, async (req, res) => {
     const drop = parseDrop(req.body)
@@ -221,7 +232,10 @@ export function createApp({ redis, events = new Set(), state = { stopping: false
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     log.error({ err: err.message, path: req.path }, 'request failed')
-    res.status(err.status ?? 500).json({ error: err.message, stack: err.stack })
+    // Sécurité : ni message interne ni pile d'appels envoyés au client (avant : err.message et err.stack).
+    // Le détail reste dans les journaux. Les erreurs 4xx d'Express (JSON invalide…) gardent leur statut.
+    const status = err.status >= 400 && err.status < 500 ? err.status : 500
+    res.status(status).json({ error: status === 500 ? 'internal_error' : 'bad_request' })
   })
   return app
 }

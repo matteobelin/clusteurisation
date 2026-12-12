@@ -69,5 +69,5 @@ Quand une cible n'a aucune vulnérabilité, Trivy n'écrit pas de ligne `Total:`
 ## Limites et suite
 
 - Ces scans sont des **photographies** : une image propre aujourd'hui aura de nouvelles CVE demain. Le scan doit tourner **dans la CI** à chaque PR, en bloquant la fusion sur une CVE CRITICAL corrigeable (`--exit-code 1 --severity CRITICAL --ignore-unfixed`), avec la base de vulnérabilités à jour.
-- Trivy ne connaît que les failles **publiées** dans les paquets. Il ne trouve pas les défauts propres à notre code (contrôle d'accès, erreurs renvoyées au client, configuration). Ils sont traités à part, dans l'analyse des défauts de l'application.
+- Trivy ne connaît que les failles **publiées** dans les paquets. Il ne trouve pas les défauts propres à notre code (contrôle d'accès, erreurs renvoyées au client, configuration). Ils sont traités à part : [défauts de l'application](application.md) et [code non relu sur le cluster](code-non-relu.md).
 - Les mises à jour d'images de base et de dépendances seront proposées automatiquement par Dependabot ou Renovate, pour ne pas dépendre d'un scan manuel.

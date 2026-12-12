@@ -8,7 +8,10 @@ services:
     ports:
       - "80:80"
     volumes:
-      - ../stack:/stack
+      # Stacks et scripts du dépôt, pour un déploiement à la main :
+      #   docker exec -e BACKEND_IMAGE=... swarm-manager sh /scripts/deploy-env.sh pr-12
+      - ../stack:/stack:ro
+      - ../scripts:/scripts:ro
     environment:
       DOCKER_TLS_CERTDIR: ""
 

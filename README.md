@@ -4,6 +4,83 @@ Boutique de **drops** de sneakers en édition limitée : un drop met en vente un
 
 L'application fonctionne. Il lui manque tout ce qui permet de la livrer et de l'exploiter : images, intégration continue, environnements, déploiement, supervision. Elle contient aussi quelques défauts de sécurité à trouver.
 
+## Plateforme : reconstruire de zéro
+
+La plateforme tourne sur un **Swarm de 3 nœuds** (lab Docker-in-Docker : 1 manager, 2 workers) et héberge :
+
+- **la production**, `http://app.localhost`, déployée à chaque fusion dans `main` ;
+- **une preview par PR**, `http://pr-<numéro>.localhost`, créée à l'ouverture, mise à jour à chaque commit et supprimée à la fermeture.
+
+| Fichier | Rôle |
+|---|---|
+| `dockerInDocker/compose.yml`, `dockerInDocker/start.sh` | Créer les 3 nœuds, former le Swarm, poser les labels, lancer le runner GitHub. Rejouable |
+| `stack/proxy.yml` | Traefik, le reverse proxy unique (port 80) |
+| `stack/stack.yml` | La stack d'un environnement, **commune** à la prod et aux previews |
+| `scripts/deploy-env.sh` | Créer ou mettre à jour un environnement : secrets Docker, migrations, puis application |
+| `scripts/remove-env.sh` | Supprimer une preview : services, réseaux, secrets, configs, volumes sur tous les nœuds |
+| `.github/workflows/pipeline.yml` | Lint, tests, build, scan, version, release, déploiement de la prod |
+| `.github/workflows/deploy-preview.yml` | Déployer et supprimer les previews |
+| [`procedure.md`](procedure.md) | Nœud arrêté, changer un secret, preview orpheline, déploiement à la main |
+| [`docs/securite/`](docs/securite/) | Scans, [défauts de l'application](docs/securite/application.md), [code non relu](docs/securite/code-non-relu.md) |
+
+### 1. Prérequis
+
+- Docker Desktop (ou Docker Engine) avec au moins 6 Go de mémoire, Git, et un shell bash (Git Bash sous Windows).
+- Un dépôt GitHub **privé** créé à partir de celui-ci (le runner auto-hébergé ne doit pas servir à des inconnus).
+- Le port 80 de la machine libre. Les noms `*.localhost` pointent tout seuls sur `127.0.0.1`.
+
+### 2. Configurer GitHub (une fois)
+
+1. **Environnement `production`** (*Settings → Environments → New environment*) :
+   - *Deployment branches* : `main` seulement, pour qu'un workflow de PR ne reçoive jamais ces secrets ;
+   - trois secrets d'environnement, à générer par exemple avec `openssl rand -hex 24` : `PROD_DB_PASSWORD`, `PROD_REDIS_PASSWORD`, `PROD_ADMIN_TOKEN`.
+
+   Les previews n'ont **aucun secret GitHub** : leurs secrets sont générés au premier déploiement, différents pour chaque PR.
+2. **Protection de `main`** (*Settings → Branches → Add rule*, ou *Rulesets*) : PR obligatoire, 1 relecture, contrôles obligatoires (`2 · Tests backend`, `2 · Tests d'intégration`, `2 · Tests frontend`, `3 · Image backend`, `3 · Image frontend`), branche à jour avant fusion, pas de push forcé.
+3. **Actions** (*Settings → Actions → General*) : *Workflow permissions* en lecture seule. Workflows des PR venant de forks désactivés.
+4. **Images** : les paquets `ghcr.io/<owner>/lastpair-*` doivent être lisibles par les nœuds (paquets publics, ou `docker login ghcr.io` sur chaque nœud).
+5. **Jeton du runner** : *Settings → Actions → Runners → New self-hosted runner*, copier le jeton d'enregistrement (valable 1 h). À défaut, un PAT avec le droit `repo`.
+
+### 3. Créer le cluster
+
+```bash
+cat > dockerInDocker/.env <<'ENV'
+GITHUB_REPO=https://github.com/<owner>/<dépôt>
+RUNNER_TOKEN=<jeton de l'étape 2.5>
+ENV
+bash dockerInDocker/start.sh
+```
+
+Le script lance les 3 nœuds, forme le Swarm (1 manager, 2 workers) et pose les labels `db=prod` sur worker1 et `db=preview` sur worker2. Il enregistre aussi le runner (labels `self-hosted, swarm, manager`). Il est rejouable : ce qui existe déjà est gardé. `dockerInDocker/.env` est ignoré par Git.
+
+Vérifier : `docker exec swarm-manager docker node ls` (3 nœuds `Ready`), et le runner `Idle` dans *Settings → Actions → Runners*.
+
+### 4. Premier déploiement de la production
+
+Pousser sur `main` par une PR, ou relancer le dernier pipeline de `main` (*Actions → CI/CD → Re-run all jobs*). Le job « 5 · Déploiement prod » lance `scripts/deploy-env.sh prod`, qui :
+
+1. déploie le proxy ;
+2. crée les secrets Docker `lastpair-prod_*` à partir des secrets GitHub ;
+3. lance la base et Redis ;
+4. joue les migrations et les données de départ, une seule fois ;
+5. déploie l'API, le worker et le front (2 répliques chacun).
+
+Vérifier : `http://app.localhost` affiche les drops, et `curl -H "x-admin-token: <PROD_ADMIN_TOKEN>" http://app.localhost/api/admin/audit` renvoie des lignes `"consistent": true`.
+
+### 5. Une preview
+
+Ouvrir une PR : après les contrôles, un commentaire donne `http://pr-<numéro>.localhost`. Chaque commit met à jour la même preview, et la fermeture la supprime. Sans runner, les mêmes scripts se lancent à la main (voir [`procedure.md`](procedure.md#4-déployer-ou-supprimer-un-environnement-à-la-main)).
+
+### Choix du cluster
+
+| Choix | Pourquoi |
+|---|---|
+| 1 manager, 2 workers | Dans le lab, seul le manager publie le port 80 : sa perte coupe l'accès de toute façon. 3 managers ajouteraient la tolérance du plan de contrôle sans changer cela. Voir [ce qui se passe quand un nœud tombe](procedure.md#1-un-nœud-sarrête) |
+| Base de prod sur worker1, bases des previews sur worker2 | Une preview qui sature son nœud (disque, CPU, mémoire) n'atteint pas la base de prod |
+| API, worker et front sans contrainte de placement | Sans état, ils sont replanifiés si un nœud tombe |
+| Une stack, un réseau, un volume et des secrets par environnement | Rien n'est partagé entre la prod et les previews, à part Traefik et le réseau `proxy`, où seuls les fronts sont attachés |
+| Limites CPU et mémoire sur chaque service, 1 réplique par preview | Une preview ne peut pas affamer la production |
+
 ## Architecture
 
 ```mermaid
@@ -102,7 +179,7 @@ Les acheteurs de la ruée sont des comptes de test, créés par une route d'admi
 | `APP_VERSION`, `GIT_SHA` | `dev`, `unknown` | Version et commit affichés |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `localhost`, 5432, `lastpair` | PostgreSQL |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | `localhost`, 6379, aucun | Redis |
-| `ADMIN_TOKEN` | `admin` | Jeton de `/api/admin` (en-tête `x-admin-token`) |
+| `ADMIN_TOKEN` | aucun | Jeton de `/api/admin` (en-tête `x-admin-token`). Sans valeur, l'administration est fermée |
 | `PAYMENT_DELAY_MS`, `PAYMENT_FAILURE_RATE` | 200, 0 | Paiement simulé : durée, part de pannes du prestataire |
 | `PAYMENT_CONCURRENCY` | 5 | Paiements menés de front par un worker |
 | `RESERVATION_SECONDS` | 300 | Durée d'une réservation |
