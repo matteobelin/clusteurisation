@@ -1,0 +1,315 @@
+name: CI/CD
+
+# Un seul pipeline, affiché étape par étape dans l'onglet Actions :
+#
+#   1 · Version ─┐
+#   2 · Tests ───┼─► 3 · Images (build, scan, push) ─► 4 · Release ─► 5 · Déploiement prod
+#   (3 jobs)  ───┘                                    (main seulement)  (main seulement)
+#
+# Pull Request : étapes 1 à 3, images de preview (lastpair-<app>-preview-pr) ; la preview est
+#                déployée ensuite par deploy-preview.yml.
+# Push sur main : les 5 étapes, images de production (lastpair-<app>-prod) taguées vX.Y.Z.
+# Un contrôle en échec arrête tout ce qui suit : rien n'est poussé, publié ni déployé.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# Par défaut, lecture seule. Chaque job reçoit seulement les droits dont il a besoin.
+permissions:
+  contents: read
+
+# Un nouveau commit sur une PR annule le pipeline précédent de cette PR.
+# Sur main, les pipelines passent l'un après l'autre : deux fusions rapprochées ne calculent
+# pas la même version et ne déploient pas en même temps.
+concurrency:
+  group: pipeline-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Image Trivy épinglée par digest : la même que celle utilisée en local (docs/securite)
+  TRIVY_IMAGE: mirror.gcr.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  version:
+    name: 1 · Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      sha: ${{ steps.v.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # tout l'historique et les tags, pour trouver la dernière version
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      # main : version sémantique vX.Y.Z calculée à partir des messages de commit depuis la dernière
+      #   (« feat: » → mineure, « type!: » ou « BREAKING CHANGE » → majeure, sinon correctif).
+      #   Avec « Squash and merge », le message est le titre de la PR : nommer les PR en conséquence.
+      #   Un commit déjà tagué garde son tag : relancer le pipeline ne crée pas de nouvelle version.
+      # PR : pas de version publiée, seulement pr-<numéro>.
+      - name: Calculer la version
+        id: v
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          SHA=$(git rev-parse HEAD)
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            VERSION="pr-$PR"
+          else
+            VERSION=$(git tag --points-at HEAD -l 'v*.*.*' --sort=-v:refname | head -1)
+            if [ -z "$VERSION" ]; then
+              LAST=$(git tag -l 'v*.*.*' --sort=-v:refname | head -1)
+              if [ -z "$LAST" ]; then
+                VERSION=v1.0.0
+              else
+                LOG=$(git log --format='%s%n%b' "$LAST..HEAD")
+                IFS=. read -r MAJOR MINOR PATCH <<< "${LAST#v}"
+                if grep -qE '^[a-z]+(\(.+\))?!:|BREAKING CHANGE' <<< "$LOG"; then
+                  MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0
+                elif grep -qE '^feat(\(.+\))?:' <<< "$LOG"; then
+                  MINOR=$((MINOR + 1)); PATCH=0
+                else
+                  PATCH=$((PATCH + 1))
+                fi
+                VERSION="v$MAJOR.$MINOR.$PATCH"
+              fi
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Version : \`$VERSION\`"
+            echo "Commit : \`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  backend:
+    name: 2 · Tests backend (lint, unitaires, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      # Bloque sur une vulnérabilité HIGH ou CRITICAL dans les dépendances de production
+      - run: npm audit --omit=dev --audit-level=high
+
+  integration:
+    name: 2 · Tests d'intégration (PostgreSQL + Redis)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:17-alpine
+        env:
+          POSTGRES_DB: lastpair
+          POSTGRES_USER: lastpair
+          POSTGRES_PASSWORD: lastpair
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lastpair -d lastpair"
+          --health-interval 2s --health-timeout 5s --health-retries 15
+      redis:
+        image: mirror.gcr.io/library/redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      # Base jetable propre au job : ces valeurs ne protègent rien et ne servent qu'ici
+      DB_HOST: localhost
+      DB_NAME: lastpair
+      DB_USER: lastpair
+      DB_PASSWORD: lastpair
+      REDIS_HOST: localhost
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run test:integration
+
+  frontend:
+    name: 2 · Tests frontend (lint, tests, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      # Dépôt entier : les tests du front lisent backend/src/payment.js
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+
+  build:
+    name: 3 · Image ${{ matrix.app }} (build, scan, push)
+    needs: [version, backend, integration, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [backend, frontend]
+    env:
+      # Les PR venant d'un fork n'ont pas le droit d'écrire dans ghcr.io : on construit sans pousser
+      PUSH: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+      LOCAL_IMAGE: lastpair-ci-${{ matrix.app }}:${{ github.run_id }}
+      VERSION: ${{ needs.version.outputs.version }}
+      SHA: ${{ needs.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Jamais de tag latest. main : version (vX.Y.Z) + commit. PR : pr-<numéro> + commit.
+      - name: Nom et tags de l'image
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            IMAGE="ghcr.io/$OWNER/lastpair-$APP-preview-pr"
+          else
+            IMAGE="ghcr.io/$OWNER/lastpair-$APP-prod"
+          fi
+          TAGS="$IMAGE:$VERSION,$IMAGE:$SHA"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "TAGS=$TAGS" >> "$GITHUB_ENV"
+          echo "Images : $TAGS"
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      # 1. Construire l'image en local, sans la pousser
+      - name: Build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: ./${{ matrix.app }}
+          load: true
+          tags: ${{ env.LOCAL_IMAGE }}
+          # Même cache pour prod et preview : une PR profite des couches déjà construites sur main
+          cache-from: type=gha,scope=lastpair-${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=lastpair-${{ matrix.app }}
+
+      # 2. Scanner l'image avant qu'elle n'atteigne le registre
+      - name: Scan report (informatif, toutes sévérités)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image --scanners vuln,secret --no-progress --format table "$LOCAL_IMAGE"
+
+      - name: Scan gate (bloque sur une CVE ou un secret CRITICAL)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/.trivyignore.yaml:/.trivyignore.yaml:ro" "$TRIVY_IMAGE" \
+            image --scanners vuln,secret --no-progress --quiet \
+            --severity CRITICAL --ignore-unfixed --ignorefile /.trivyignore.yaml \
+            --exit-code 1 "$LOCAL_IMAGE"
+
+      # 3. Pousser seulement si tout est vert (les couches viennent du cache du build ci-dessus)
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        if: env.PUSH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        id: push
+        if: env.PUSH == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: ./${{ matrix.app }}
+          push: true
+          tags: ${{ env.TAGS }}
+          cache-from: type=gha,scope=lastpair-${{ matrix.app }}
+
+      - name: Résumé
+        if: env.PUSH == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "- \`$IMAGE:$VERSION\` (\`$DIGEST\`)" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: 4 · Release
+    needs: [version, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # créer le tag et la release
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SHA: ${{ needs.version.outputs.sha }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      # Idempotent : si la release existe déjà (pipeline relancé), on ne la recrée pas
+      - name: Créer le tag et la release GitHub
+        run: |
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $VERSION déjà publiée"
+          else
+            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+              --title "$VERSION" --generate-notes
+          fi
+          echo "### Release [\`$VERSION\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$VERSION)" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-prod:
+    name: 5 · Déploiement prod
+    needs: [version, release]
+    runs-on: [self-hosted, swarm, manager]
+    # Environment GitHub : secrets de prod réservés à ce job, et suivi dans l'onglet Deployments
+    environment:
+      name: production
+      url: http://app.localhost
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SHA: ${{ needs.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Déployer le proxy
+        run: docker stack deploy -c stack/proxy.yml --detach=false proxy
+
+      - name: Déployer la stack de prod
+        env:
+          ENV_NAME: prod
+          DB_LABEL: prod
+          HOST: app.localhost
+          APP_VERSION: ${{ needs.version.outputs.version }}
+          DB_NAME: lastpair
+          DB_USER: lastpair
+          DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          REDIS_PASSWORD: ${{ secrets.PROD_REDIS_PASSWORD }}
+          ADMIN_TOKEN: ${{ secrets.PROD_ADMIN_TOKEN }}
+          LOAD_TEST: "true"
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          export BACKEND_IMAGE="ghcr.io/$OWNER/lastpair-backend-prod:$VERSION"
+          export FRONTEND_IMAGE="ghcr.io/$OWNER/lastpair-frontend-prod:$VERSION"
+          echo "Déploiement de $VERSION : $BACKEND_IMAGE et $FRONTEND_IMAGE"
+          docker stack deploy -c stack/stack.yml --detach=false lastpair-prod
+          echo "### Prod en \`$VERSION\` : http://app.localhost" >> "$GITHUB_STEP_SUMMARY"
