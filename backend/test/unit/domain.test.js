@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setting } from '../../src/config.js'
-import { dropStatus, normalizeEmail, presentDrop, parseAddress, parseRegistration, shippingCents } from '../../src/domain.js'
+import { dropStatus, normalizeEmail, presentDrop, parseAddress, parseDrop, parseRegistration, shippingCents } from '../../src/domain.js'
 
 const now = new Date('2030-01-15T12:00:00Z')
 const address = { name: 'Ada', street: '1 rue du Port', zip: '44000', city: 'Nantes' }
@@ -45,4 +45,20 @@ test('a drop sent to buyers exposes only its public fields', () => {
     id: 7, name: 'Air', description: 'd', color: '#000', price_cents: 9900, stock: 10, remaining: 3,
     opens_at: '2030-01-15T11:00:00Z', status: 'live',
   })
+})
+
+test('a drop with no pair left is sold out, even once open', () => {
+  assert.equal(dropStatus({ opens_at: '2030-01-15T11:00:00Z', remaining: 0 }, now), 'sold_out')
+  assert.equal(dropStatus({ opens_at: '2030-01-15T11:00:00Z', remaining: 1 }, now), 'live')
+})
+
+test('an invalid drop is refused before reaching the database', () => {
+  const valid = { name: ' Air ', price_cents: 9900, stock: 10, opens_at: '2030-01-15T11:00:00Z' }
+  assert.deepEqual(parseDrop(valid), { name: 'Air', description: '', color: '#f0b429', price_cents: 9900, stock: 10, opens_at: new Date(valid.opens_at) })
+  for (const bad of [
+    { stock: 0 }, { stock: -5 }, { stock: 1.5 }, { stock: 100001 },
+    { price_cents: 0 }, { price_cents: 99.9 }, { price_cents: '9900' },
+    { name: '   ' }, { color: 'red' }, { opens_at: 'demain' },
+  ]) assert.equal(parseDrop({ ...valid, ...bad }), null, JSON.stringify(bad))
+  assert.equal(parseDrop(undefined), null)
 })
