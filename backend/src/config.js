@@ -9,6 +9,7 @@ export function setting(name, fallback, env = process.env) {
 
 export const config = {
   port: Number(setting('PORT', 3000)),
+  metricsPort: Number(setting('METRICS_PORT', 9464)),
   appEnv: setting('APP_ENV', 'local'),
   version: setting('APP_VERSION', 'dev'),
   commit: setting('GIT_SHA', 'unknown'),

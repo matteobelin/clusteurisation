@@ -255,3 +255,18 @@ test('errors do not leak internals to the client', async () => {
   assert.equal(res.headers.get('x-powered-by'), null)
   assert.equal(res.headers.get('access-control-allow-origin'), null)
 })
+
+// Module M1 : l'état métier est lisible par Prometheus
+test('metrics expose the drop state and the payment backlog', async () => {
+  const drop = await newDrop({ stock: 3 })
+  const [buyer] = await createTestBuyers(1)
+  assert.equal((await reserve(drop, buyer)).status, 201)
+  const body = await (await fetch(`${url}/metrics`)).text()
+  const line = (state) => new RegExp(`lastpair_drop_pairs\\{drop="${drop.id} · Test",state="${state}"\\} (\\d+)`)
+  assert.equal(body.match(line('remaining'))?.[1], '2')
+  assert.equal(body.match(line('reserved'))?.[1], '1')
+  assert.match(body, /lastpair_payments_pending \d+/)
+  assert.match(body, /lastpair_payment_oldest_pending_seconds [\d.]+/)
+  assert.match(body, /lastpair_queue_length \d+/)
+  assert.match(body, /lastpair_metrics_source_up\{source="database"\} 1/)
+})

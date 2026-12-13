@@ -1,0 +1,13 @@
+# Les alertes partent sur un salon Discord (webhook dans le secret Docker monitoring_discord_webhook).
+route:
+  receiver: discord
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: discord
+    discord_configs:
+      - webhook_url_file: /run/secrets/discord_webhook
+        send_resolved: true

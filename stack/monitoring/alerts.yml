@@ -1,0 +1,31 @@
+# Les deux alertes du module M1. Les seuils sont justifiés dans docs/module-m1.md.
+groups:
+  - name: lastpair-drop
+    rules:
+      # 1. Les paiements ne sont plus encaissés.
+      #    En temps normal, un paiement est réglé en moins d'une seconde (PAYMENT_DELAY_MS = 200), et le
+      #    worker reprend lui-même toute commande en attente depuis plus de 30 s (stalePendingOrders).
+      #    Une commande en attente depuis 2 minutes veut donc dire que ni la file ni la reprise ne
+      #    fonctionnent : worker arrêté, Redis ou base indisponible. Pendant ce temps, la paire reste
+      #    bloquée et l'acheteur attend.
+      - alert: PaiementsBloques
+        expr: max(lastpair_payment_oldest_pending_seconds{env="prod"}) > 120
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: "Paiements bloqués : la plus ancienne commande attend depuis {{ $value | humanizeDuration }}"
+          description: "Le worker n'encaisse plus. Vérifier le worker (lastpair-prod_worker), Redis et la base. Tableau de bord : http://grafana.localhost"
+
+      # 2. L'API renvoie des erreurs serveur.
+      #    En temps normal, il y en a 0, même pendant une ruée ou une mise à jour (preuves S4). Un taux de
+      #    2 % sur 1 minute écarte une erreur isolée, mais touche déjà des dizaines d'acheteurs pendant un
+      #    drop (1 000 acheteurs en quelques secondes).
+      - alert: ErreursServeurAPI
+        expr: |
+          sum(rate(http_request_duration_seconds_count{env="prod", status=~"5.."}[1m]))
+            / sum(rate(http_request_duration_seconds_count{env="prod"}[1m])) > 0.02
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} des requêtes de l'API en erreur 5xx"
+          description: "Regarder les journaux d'erreur de l'API (Grafana, panneau « Erreurs ») et la latence de la base."

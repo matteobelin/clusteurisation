@@ -1,0 +1,163 @@
+# Module M1 · la tour de contrôle : métriques, journaux, tableau de bord et alertes.
+# Déployée par scripts/deploy-monitoring.sh (configs nommées par l'empreinte de leur contenu).
+#
+#   Prometheus    collecte : API et worker de la prod, cAdvisor (conteneurs), node-exporter (nœuds)
+#   Alertmanager  envoie les alertes de Prometheus (Discord)
+#   Loki + Alloy  journaux de tous les conteneurs, avec le label env (prod, pr-12…)
+#   Grafana       http://grafana.localhost : tableau de bord « Drop en direct »
+x-limits: &small
+  resources:
+    limits: { cpus: "0.25", memory: 128M }
+
+x-on-manager: &on-manager
+  placement:
+    constraints: [node.role == manager]
+
+services:
+  prometheus:
+    image: mirror.gcr.io/prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+    configs:
+      - { source: prometheus, target: /etc/prometheus/prometheus.yml }
+      - { source: alerts, target: /etc/prometheus/alerts.yml }
+    volumes: [prometheus-data:/prometheus]
+    # monitoring : exporters et Grafana. lastpair-prod_backend : pour lire /metrics de l'API et du worker
+    networks: [monitoring, lastpair-prod_backend]
+    deploy:
+      <<: *on-manager
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+
+  alertmanager:
+    image: mirror.gcr.io/prom/alertmanager:v0.28.1
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager]
+    configs:
+      - { source: alertmanager, target: /etc/alertmanager/alertmanager.yml }
+    secrets:
+      - { source: discord_webhook, target: discord_webhook }
+    networks: [monitoring]
+    deploy:
+      <<: [*on-manager, *small]
+
+  loki:
+    image: mirror.gcr.io/grafana/loki:3.5.3
+    command: [-config.file=/etc/loki/loki.yml]
+    configs:
+      - { source: loki, target: /etc/loki/loki.yml }
+    volumes: [loki-data:/loki]
+    networks: [monitoring]
+    deploy:
+      <<: *on-manager
+      resources:
+        limits: { cpus: "0.5", memory: 384M }
+
+  grafana:
+    image: mirror.gcr.io/grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      # Lab seulement : lecture sans compte, pour afficher le tableau de bord en soutenance
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/drop-en-direct.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    secrets:
+      - { source: grafana_admin_password, target: grafana_admin_password }
+    configs:
+      - { source: grafana_datasources, target: /etc/grafana/provisioning/datasources/datasources.yml }
+      - { source: grafana_dashboards, target: /etc/grafana/provisioning/dashboards/dashboards.yml }
+      - { source: dashboard_drop, target: /etc/grafana/dashboards/drop-en-direct.json }
+    volumes: [grafana-data:/var/lib/grafana]
+    networks: [monitoring, proxy]
+    deploy:
+      <<: *on-manager
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+      labels:
+        - traefik.enable=true
+        - traefik.http.routers.grafana.rule=Host(`grafana.${DOMAIN:-localhost}`)
+        - traefik.http.routers.grafana.entrypoints=web
+        - traefik.http.services.grafana.loadbalancer.server.port=3000
+        - traefik.swarm.lbswarm=true
+
+  # Un par nœud : les journaux de chaque conteneur, envoyés à Loki avec env, service et nœud
+  alloy:
+    image: mirror.gcr.io/grafana/alloy:v1.10.0
+    command: [run, /etc/alloy/config.alloy, --storage.path=/var/lib/alloy, --server.http.listen-addr=0.0.0.0:12345]
+    hostname: "{{.Node.Hostname}}"
+    user: root   # lecture du socket Docker du nœud (journaux seulement)
+    configs:
+      - { source: alloy, target: /etc/alloy/config.alloy }
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [monitoring]
+    deploy:
+      mode: global
+      <<: *small
+
+  # Un par nœud : CPU, mémoire et réseau de chaque conteneur
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=5s
+      - --enable_metrics=cpu,memory,network,oom_event
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.stack.namespace,com.docker.swarm.service.name,com.docker.swarm.node.id
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    networks: [monitoring]
+    deploy:
+      mode: global
+      <<: *small
+
+  # Un par nœud : CPU, mémoire, disque du nœud
+  node-exporter:
+    image: mirror.gcr.io/prom/node-exporter:v1.9.1
+    command: [--path.procfs=/host/proc, --path.sysfs=/host/sys, --path.rootfs=/rootfs]
+    hostname: "{{.Node.Hostname}}"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks: [monitoring]
+    deploy:
+      mode: global
+      resources:
+        limits: { cpus: "0.1", memory: 64M }
+
+networks:
+  monitoring:
+    name: monitoring
+    driver: overlay
+  proxy:
+    external: true
+  lastpair-prod_backend:
+    external: true
+
+volumes:
+  prometheus-data:
+  loki-data:
+  grafana-data:
+
+# Un config Docker ne se modifie pas : le script donne à chacun un nom qui contient
+# l'empreinte des fichiers (MON_HASH), comme pour les secrets de deploy-env.sh.
+configs:
+  prometheus:          { name: "monitoring_prometheus_${MON_HASH}", file: ./monitoring/prometheus.yml }
+  alerts:              { name: "monitoring_alerts_${MON_HASH}", file: ./monitoring/alerts.yml }
+  alertmanager:        { name: "monitoring_alertmanager_${MON_HASH}", file: ./monitoring/alertmanager.yml }
+  loki:                { name: "monitoring_loki_${MON_HASH}", file: ./monitoring/loki.yml }
+  alloy:               { name: "monitoring_alloy_${MON_HASH}", file: ./monitoring/config.alloy }
+  grafana_datasources: { name: "monitoring_grafana_ds_${MON_HASH}", file: ./monitoring/grafana-datasources.yml }
+  grafana_dashboards:  { name: "monitoring_grafana_db_${MON_HASH}", file: ./monitoring/grafana-dashboards.yml }
+  dashboard_drop:      { name: "monitoring_dashboard_drop_${MON_HASH}", file: ./monitoring/dashboards/drop-en-direct.json }
+
+secrets:
+  discord_webhook:        { external: true, name: "${DISCORD_SECRET}" }
+  grafana_admin_password: { external: true, name: "${GRAFANA_SECRET}" }

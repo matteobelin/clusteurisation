@@ -1,7 +1,7 @@
 import express from 'express'
 import os from 'node:os'
 import { timingSafeEqual } from 'node:crypto'
-import { Counter, Histogram, Registry, collectDefaultMetrics } from 'prom-client'
+import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from 'prom-client'
 import { config } from './config.js'
 import { log } from './log.js'
 import { pool } from './db.js'
@@ -18,6 +18,34 @@ export function createApp({ redis, events = new Set(), state = { stopping: false
   collectDefaultMetrics({ register: registry })
   const duration = new Histogram({ name: 'http_request_duration_seconds', help: 'HTTP request duration', labelNames: ['method', 'route', 'status'], registers: [registry] })
   const orders = new Counter({ name: 'lastpair_orders_total', help: 'Orders by result', labelNames: ['result'], registers: [registry] })
+  // État métier, relu en base et dans Redis à chaque collecte (toutes les répliques donnent la même
+  // valeur : dans Prometheus, prendre max() et non sum()).
+  const gauge = (name, help, labelNames = []) => new Gauge({ name, help, labelNames, registers: [registry] })
+  const pairs = gauge('lastpair_drop_pairs', 'Pairs of the 10 most recent drops, by state', ['drop', 'state'])
+  const pending = gauge('lastpair_payments_pending', 'Orders submitted and waiting for the payment worker')
+  const oldest = gauge('lastpair_payment_oldest_pending_seconds', 'Age of the oldest order waiting for payment')
+  const queue = gauge('lastpair_queue_length', 'Orders waiting in the Redis payment queue')
+  const sourceUp = gauge('lastpair_metrics_source_up', 'Business metrics could be read from this source', ['source'])
+  async function refreshBusinessMetrics() {
+    try {
+      const live = await store.liveStats()
+      pairs.reset()
+      for (const d of live.drops) {
+        for (const state of ['remaining', 'reserved', 'pending', 'paid']) pairs.set({ drop: `${d.id} · ${d.name}`, state }, d[state])
+      }
+      pending.set(live.pending)
+      oldest.set(live.oldest)
+      sourceUp.set({ source: 'database' }, 1)
+    } catch {
+      sourceUp.set({ source: 'database' }, 0)
+    }
+    try {
+      queue.set(await redis.lLen(QUEUE))
+      sourceUp.set({ source: 'redis' }, 1)
+    } catch {
+      sourceUp.set({ source: 'redis' }, 0)
+    }
+  }
 
   // Sécurité : pas de bannière « X-Powered-By: Express » qui annonce la technologie aux attaquants
   app.disable('x-powered-by')
@@ -226,7 +254,10 @@ export function createApp({ redis, events = new Set(), state = { stopping: false
     const ready = database && !state.stopping
     res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable', database, redis: redis.isReady })
   })
-  app.get('/metrics', async (req, res) => res.type(registry.contentType).send(await registry.metrics()))
+  app.get('/metrics', async (req, res) => {
+    await refreshBusinessMetrics()
+    res.type(registry.contentType).send(await registry.metrics())
+  })
 
   app.use((req, res) => res.status(404).json({ error: 'not_found' }))
   // eslint-disable-next-line no-unused-vars

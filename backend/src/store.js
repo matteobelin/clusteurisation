@@ -157,6 +157,18 @@ export async function stalePendingOrders(seconds) {
   return (await pool.query(sql, [seconds])).rows.map((r) => r.id)
 }
 
+/** Live state for the monitoring (/metrics): the most recent drops and the payment backlog. */
+export async function liveStats(drops = 10) {
+  const n = (status) => `count(o.id) FILTER (WHERE o.status = '${status}')::int AS ${status}`
+  const recent = await pool.query(
+    `SELECT d.id, d.name, d.stock, d.remaining, ${['reserved', 'pending', 'paid'].map(n).join(', ')}
+     FROM drops d LEFT JOIN orders o ON o.drop_id = d.id GROUP BY d.id ORDER BY d.id DESC LIMIT $1`, [drops])
+  const backlog = await pool.query(
+    `SELECT count(*)::int AS pending, coalesce(extract(epoch FROM now() - min(submitted_at)), 0)::float AS oldest
+     FROM orders WHERE status = 'pending'`)
+  return { drops: recent.rows, ...backlog.rows[0] }
+}
+
 /** Invariant of the whole application: stock = remaining + reserved + pending + paid. */
 export async function audit() {
   const n = (status) => `count(o.id) FILTER (WHERE o.status = '${status}')::int AS ${status}`
