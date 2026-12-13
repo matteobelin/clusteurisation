@@ -223,7 +223,10 @@ export function createApp({ redis, events = new Set(), state = { stopping: false
   app.get('/health/live', (req, res) => res.json({ status: 'ok' }))
   app.get('/health/ready', async (req, res) => {
     const database = await pool.query('SELECT 1').then(() => true, () => false)
-    const ready = database && !state.stopping
+    // DÉFAUT VOLONTAIRE (preuve S4, rollback) : l'API ne se déclare jamais prête.
+    // Cette branche ne doit JAMAIS être fusionnée.
+    const defect = process.env.SIMULATED_DEFECT !== 'off'
+    const ready = !defect && database && !state.stopping
     res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable', database, redis: redis.isReady })
   })
   app.get('/metrics', async (req, res) => res.type(registry.contentType).send(await registry.metrics()))
