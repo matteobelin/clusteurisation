@@ -24,7 +24,8 @@ export const config = {
     port: Number(setting('REDIS_PORT', 6379)),
     password: setting('REDIS_PASSWORD', undefined),
   },
-  adminToken: setting('ADMIN_TOKEN', 'admin'),
+  // Pas de valeur par défaut : sans ADMIN_TOKEN, les routes /api/admin refusent tout
+  adminToken: setting('ADMIN_TOKEN', undefined) || undefined,
   paymentDelayMs: Number(setting('PAYMENT_DELAY_MS', 200)),
   paymentFailureRate: Number(setting('PAYMENT_FAILURE_RATE', 0)),
   paymentConcurrency: Number(setting('PAYMENT_CONCURRENCY', 5)),

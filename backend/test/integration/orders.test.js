@@ -232,3 +232,26 @@ test('repeated wrong passwords are slowed down', async () => {
 test('administration requires the token', async () => {
   assert.equal((await fetch(`${url}/api/admin/audit`)).status, 401)
 })
+
+// Sécurité : défauts corrigés (voir docs/securite/application.md)
+test('a buyer cannot read the order of another buyer', async () => {
+  const drop = await newDrop()
+  const [owner, other] = await createTestBuyers(2)
+  const order = await (await reserve(drop, owner)).json()
+  assert.equal((await call('GET', `/api/orders/${order.id}`, owner)).status, 200)
+  const res = await call('GET', `/api/orders/${order.id}`, other)
+  assert.equal(res.status, 404)
+  assert.deepEqual(await res.json(), { error: 'order_not_found' })
+})
+
+test('the old default admin token is refused', async () => {
+  assert.equal((await fetch(`${url}/api/admin/audit`, { headers: { 'x-admin-token': 'admin' } })).status, 401)
+})
+
+test('errors do not leak internals to the client', async () => {
+  const res = await fetch(`${url}/api/account/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"email":' })
+  assert.equal(res.status, 400)
+  assert.deepEqual(await res.json(), { error: 'bad_request' })
+  assert.equal(res.headers.get('x-powered-by'), null)
+  assert.equal(res.headers.get('access-control-allow-origin'), null)
+})

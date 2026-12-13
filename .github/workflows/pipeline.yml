@@ -291,25 +291,17 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.sha }}
 
-      - name: Déployer le proxy
-        run: docker stack deploy -c stack/proxy.yml --detach=false proxy
-
-      - name: Déployer la stack de prod
+      # Proxy, secrets Docker, migrations (une fois, avant les nouvelles répliques), puis l'application.
+      # Les valeurs des secrets ne passent que par l'environnement du script, jamais dans les journaux.
+      - name: Déployer la prod (scripts/deploy-env.sh)
         env:
-          ENV_NAME: prod
-          DB_LABEL: prod
-          HOST: app.localhost
-          APP_VERSION: ${{ needs.version.outputs.version }}
-          DB_NAME: lastpair
-          DB_USER: lastpair
           DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
           REDIS_PASSWORD: ${{ secrets.PROD_REDIS_PASSWORD }}
           ADMIN_TOKEN: ${{ secrets.PROD_ADMIN_TOKEN }}
-          LOAD_TEST: "true"
         run: |
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          export APP_VERSION="$VERSION"
           export BACKEND_IMAGE="ghcr.io/$OWNER/lastpair-backend-prod:$VERSION"
           export FRONTEND_IMAGE="ghcr.io/$OWNER/lastpair-frontend-prod:$VERSION"
-          echo "Déploiement de $VERSION : $BACKEND_IMAGE et $FRONTEND_IMAGE"
-          docker stack deploy -c stack/stack.yml --detach=false lastpair-prod
+          sh scripts/deploy-env.sh prod
           echo "### Prod en \`$VERSION\` : http://app.localhost" >> "$GITHUB_STEP_SUMMARY"

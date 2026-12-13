@@ -65,6 +65,8 @@ fi
 GITHUB_REPO=${GITHUB_REPO:-https://github.com/matteobelin/clusteurisation}
 RUNNER_NAME=${RUNNER_NAME:-swarm-manager}
 RUNNER_TOKEN=${RUNNER_TOKEN:-}
+# Épinglée par digest, jamais latest : la même image à chaque reconstruction du cluster
+RUNNER_IMAGE=mirror.gcr.io/myoung34/github-runner@sha256:dca617269dd1c2257bca9a3c10c5da0ab134c5461bfd639c31289874adf48e14
 
 if dx swarm-manager docker ps -q -f name='^github-runner$' | grep -q .; then
   echo "runner : déjà lancé"
@@ -97,7 +99,7 @@ else
     -v /tmp/github-runner:/tmp/github-runner \
     -v github-runner-data:/runner/data \
     -v /stack:/stack:ro \
-    mirror.gcr.io/myoung34/github-runner:latest >/dev/null
+    "$RUNNER_IMAGE" >/dev/null
   echo "runner : enregistré sur $GITHUB_REPO (labels self-hosted, swarm, manager)"
 fi
 
