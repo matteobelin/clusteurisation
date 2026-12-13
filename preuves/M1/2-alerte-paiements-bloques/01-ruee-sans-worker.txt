@@ -1,0 +1,11 @@
+drop 87: 100 pairs, 300 buyers
+1321 ms {
+  'orders 201': 110,
+  'address 200': 100,
+  'delivery 200': 100,
+  'cancel 204': 10,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 190
+}
+orders still pending: is the worker running?

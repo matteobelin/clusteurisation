@@ -1,0 +1,7 @@
+{
+  "alerte": "PaiementsBloques",
+  "etat": "active",
+  "depuis": "2026-12-13T15:54:08.149Z",
+  "resume": "Paiements bloqués : la plus ancienne commande attend depuis 2m 18s",
+  "description": "Le worker n'encaisse plus. Vérifier le worker (lastpair-prod_worker), Redis et la base. Tableau de bord : http://grafana.localhost"
+}
