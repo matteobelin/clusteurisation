@@ -9,6 +9,9 @@ RUN apk upgrade --no-cache \
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# Commit d'origine de l'image, affiché par GET /api/version (passé par la CI en --build-arg)
+ARG GIT_SHA=unknown
+ENV GIT_SHA=$GIT_SHA
 USER node
 EXPOSE 3000
 CMD ["node", "src/api.js"]
