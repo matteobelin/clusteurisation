@@ -207,6 +207,8 @@ jobs:
           context: ./${{ matrix.app }}
           load: true
           tags: ${{ env.LOCAL_IMAGE }}
+          # Commit d'origine, lu par le backend (GET /api/version). Mêmes arguments au Build et au Push
+          build-args: GIT_SHA=${{ env.SHA }}
           # Même cache pour prod et preview : une PR profite des couches déjà construites sur main
           cache-from: type=gha,scope=lastpair-${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=lastpair-${{ matrix.app }}
@@ -241,6 +243,7 @@ jobs:
           context: ./${{ matrix.app }}
           push: true
           tags: ${{ env.TAGS }}
+          build-args: GIT_SHA=${{ env.SHA }}
           cache-from: type=gha,scope=lastpair-${{ matrix.app }}
 
       - name: Résumé
