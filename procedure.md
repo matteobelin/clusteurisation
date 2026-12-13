@@ -34,8 +34,12 @@ Pourquoi 1 seul manager : sur 3 nœuds, 3 managers tolèreraient la perte d'un n
 ### Provoquer la panne (démonstration)
 
 ```bash
-# Terminal 1 : la ruée sur la production
-ADMIN_TOKEN=<PROD_ADMIN_TOKEN> node scripts/rush.mjs http://app.localhost 1000 100
+# Terminal 1 : la ruée sur la production, lancée dans un conteneur Node.
+# Node ne résout pas *.localhost (contrairement aux navigateurs et à curl) : --add-host fait
+# pointer app.localhost vers la machine hôte, donc vers le port 80 du manager (Traefik).
+docker run --rm --add-host app.localhost:host-gateway -e ADMIN_TOKEN=<PROD_ADMIN_TOKEN> \
+  -v "$(pwd -W 2>/dev/null || pwd):/repo" -w /repo mirror.gcr.io/library/node:24-alpine \
+  node scripts/rush.mjs http://app.localhost 1000 100
 
 # Terminal 2 : arrêter un nœud pendant la ruée
 docker stop swarm-worker2

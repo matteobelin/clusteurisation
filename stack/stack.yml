@@ -105,6 +105,10 @@ services:
         - traefik.http.routers.${ENV_NAME}.rule=Host(`${HOST}`)
         - traefik.http.routers.${ENV_NAME}.entrypoints=web
         - traefik.http.services.${ENV_NAME}.loadbalancer.server.port=8080
+        # Passer par l'adresse virtuelle du service : Swarm retire une réplique de la répartition
+        # AVANT de l'arrêter. Sans ça, Traefik vise les conteneurs directement et continue
+        # d'envoyer des requêtes à une réplique arrêtée jusqu'à son prochain rafraîchissement (~15 s)
+        - traefik.swarm.lbswarm=true
 
 networks:
   backend:
