@@ -1,0 +1,25 @@
+Preuve S5 · la preview pr-11 ne joint pas la base de production (2026-12-13 16:03:50)
+Commandes lancées DANS le conteneur lastpair-pr-11_api (nœud worker2), utilisateur : uid=1000(node) gid=1000(node) groups=1000(node),1000(node)
+
+== 1. Réseaux auxquels l'API de la preview est attachée
+  lastpair-pr-11_backend  10.0.3.0/24
+Réseau de la base de prod :
+  lastpair-prod_backend  10.0.2.0/24
+
+== 2. Résolution de noms depuis la preview
+  lastpair-prod_db         -> nom inconnu
+  tasks.lastpair-prod_db   -> nom inconnu
+  db                       -> 10.0.3.4 
+  (« db » résout vers la base DE LA PREVIEW, sur son propre réseau)
+
+== 3. Connexion TCP vers PostgreSQL depuis la preview
+  Par le nom :
+  lastpair-prod_db:5432 -> injoignable (ENOTFOUND)
+  Par l'adresse IP de la base de prod (10.0.2.23, relevée sur worker1) :
+  10.0.2.23:5432 -> injoignable (délai dépassé)
+  Contrôle, sa propre base :
+  db:5432 -> CONNECTÉ
+
+== 4. Secrets montés dans l'API de la preview
+  admin_token db_password redis_password 
+  Secrets Docker correspondants (tous propres à la preview, aucun de la prod) : lastpair-pr-11_admin_token_3bc71cbe84b5 lastpair-pr-11_db_password_7ec0774a41b2 lastpair-pr-11_redis_password_b608834957c5 
