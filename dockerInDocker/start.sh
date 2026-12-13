@@ -61,6 +61,25 @@ if [ -f .env ]; then
   set -a; . ./.env; set +a
 fi
 
+# Webhook Discord des alertes (module M1) : rangé dans un secret Docker du Swarm, que
+# scripts/deploy-monitoring.sh reprend tout seul. Même nom que celui que ce script calculerait
+# (empreinte de la valeur) : relancer start.sh ne crée pas de doublon. La valeur passe par
+# l'entrée standard, jamais sur une ligne de commande.
+DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
+DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL%$'\r'}   # .env enregistré sous Windows (CRLF)
+if [ -n "$DISCORD_WEBHOOK_URL" ]; then
+  name="monitoring_discord_webhook_$(printf %s "$DISCORD_WEBHOOK_URL" | sha256sum | cut -c1-12)"
+  if docker exec swarm-manager docker secret inspect "$name" >/dev/null 2>&1; then
+    echo "discord : secret déjà présent"
+  else
+    printf %s "$DISCORD_WEBHOOK_URL" | docker exec -i swarm-manager \
+      docker secret create --label lastpair.monitoring=discord_webhook "$name" - >/dev/null
+    echo "discord : secret créé ($name)"
+  fi
+else
+  echo "discord : ignoré (définir DISCORD_WEBHOOK_URL dans dockerInDocker/.env pour envoyer les alertes)"
+fi
+
 
 GITHUB_REPO=${GITHUB_REPO:-https://github.com/matteobelin/clusteurisation}
 RUNNER_NAME=${RUNNER_NAME:-swarm-manager}

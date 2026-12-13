@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: lastpair
+    folder: LastPair
+    type: file
+    allowUiUpdates: false
+    options: { path: /etc/grafana/dashboards }

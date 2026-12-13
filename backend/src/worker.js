@@ -1,3 +1,5 @@
+import http from 'node:http'
+import { Counter, Histogram, Registry, collectDefaultMetrics } from 'prom-client'
 import { config } from './config.js'
 import { pool } from './db.js'
 import { log } from './log.js'
@@ -11,6 +13,17 @@ const redis = newRedis()
 const blocking = newRedis()
 const inFlight = new Set()
 let running = true
+
+// Métriques du worker, lues par Prometheus sur :9464/metrics (réseau interne seulement, pas de route Traefik)
+const registry = new Registry()
+collectDefaultMetrics({ register: registry })
+const payments = new Counter({ name: 'lastpair_payments_total', help: 'Payments handled by the worker, by result', labelNames: ['result'], registers: [registry] })
+const paymentDuration = new Histogram({ name: 'lastpair_payment_duration_seconds', help: 'Time to settle one payment', buckets: [0.1, 0.25, 0.5, 1, 2, 5, 10], registers: [registry] })
+const metrics = http.createServer(async (req, res) => {
+  if (req.url !== '/metrics') return res.writeHead(404).end()
+  res.setHeader('content-type', registry.contentType)
+  res.end(await registry.metrics())
+}).listen(config.metricsPort)
 
 /** Answer of the simulated payment provider. */
 async function pay(outcome) {
@@ -26,10 +39,19 @@ async function announce(what) {
 }
 
 async function handle(id) {
+  const end = paymentDuration.startTimer()
   const outcome = await paymentOf(id)
-  if (!outcome) return log.info({ id }, 'order already settled')
+  if (!outcome) {
+    payments.inc({ result: 'already_settled' })
+    return log.info({ id }, 'order already settled')
+  }
   const result = await pay(outcome)
-  if (!(await settleOrder(id, result))) return log.info({ id }, 'order already settled')
+  if (!(await settleOrder(id, result))) {
+    payments.inc({ result: 'already_settled' })
+    return log.info({ id }, 'order already settled')
+  }
+  payments.inc({ result: result.error ? 'refused' : 'paid' })
+  end()
   log.info({ id, code: result.code, error: result.error }, result.error ? 'payment refused' : 'order paid')
   await announce('settled')
 }
@@ -39,7 +61,10 @@ async function consume() {
     try {
       const item = await blocking.brPop(QUEUE, 2)
       if (!item) continue
-      const work = handle(item.element).catch((err) => log.warn({ err: err.message }, 'payment postponed')).finally(() => inFlight.delete(work))
+      const work = handle(item.element).catch((err) => {
+        payments.inc({ result: 'postponed' })
+        log.warn({ err: err.message }, 'payment postponed')
+      }).finally(() => inFlight.delete(work))
       inFlight.add(work)
       if (inFlight.size >= config.paymentConcurrency) await Promise.race(inFlight)
     } catch (err) {
@@ -96,6 +121,7 @@ recover()
 release()
 await consume()
 await Promise.all(inFlight)
+metrics.close()
 redis.destroy()
 blocking.destroy()
 await pool.end()
