@@ -1,0 +1,20 @@
+15:43:29.617  == lastpair-prod : ghcr.io/matteobelin/lastpair-backend-preview-pr:963c28da02291109372e2ab667a0dd49ae452b6a, ghcr.io/matteobelin/lastpair-frontend-prod:v1.1.2 -> http://app.localhost
+15:43:29.633  Updating service proxy_traefik (id: yv9kdtgupzmbabrhmui3l1o0h)
+15:43:35.086  verify: Service yv9kdtgupzmbabrhmui3l1o0h converged
+15:43:35.151  == Migrations (ghcr.io/matteobelin/lastpair-backend-preview-pr:963c28da02291109372e2ab667a0dd49ae452b6a)
+15:43:37.762  Migrations jouées
+15:43:37.795  == Déploiement de lastpair-prod
+15:43:37.816  Updating service lastpair-prod_redis (id: 133n92j19bqxetfuvjoqjsvqd)
+15:43:38.131  Updating service lastpair-prod_api (id: lygqiltonmy0hh5hjb5ug1k9y)
+15:43:39.327  Updating service lastpair-prod_worker (id: w603pd7wgwjdfczeevmvub9s8)
+15:43:40.242  Updating service lastpair-prod_front (id: d2ca4xvu26101mtth63e9ov05)
+15:43:41.254  Updating service lastpair-prod_db (id: nta2sj5aufzmprg04ammvdx40)
+15:43:46.683  verify: Service 133n92j19bqxetfuvjoqjsvqd converged
+15:44:04.617  rollback: update rolled back due to failure or early termination of task uq975wkwwdq1kj0lylri3bq6q
+15:44:34.829  verify: Service lygqiltonmy0hh5hjb5ug1k9y converged
+15:45:04.879  verify: Service d2ca4xvu26101mtth63e9ov05 converged
+15:45:09.969  verify: Service nta2sj5aufzmprg04ammvdx40 converged
+15:45:09.988  api : rollback_completed, version précédente conservée
+15:45:10.026  worker : completed
+15:45:10.054  front : créé
+15:45:10.113  code de sortie de deploy-env.sh : 1

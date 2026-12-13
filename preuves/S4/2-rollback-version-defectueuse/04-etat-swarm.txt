@@ -1,0 +1,18 @@
+$ docker service inspect lastpair-prod_api  (état de la dernière mise à jour)
+État : rollback_completed
+Message : rollback completed
+Image en service : ghcr.io/matteobelin/lastpair-backend-prod:v1.1.2@sha256:37271226b09ab0faee5d8c4b628c0ad52a0ada39696abe7e6cf2057ad187a8ef
+Version en service : APP_VERSION=v1.1.2
+
+$ docker service ps lastpair-prod_api
+NAME                      IMAGE                                                                                      DESIRED STATE   CURRENT STATE                 ERROR
+lastpair-prod_api.1       ghcr.io/matteobelin/lastpair-backend-prod:v1.1.2                                           Running         Running 12 minutes ago        
+ \_ lastpair-prod_api.1   ghcr.io/matteobelin/lastpair-backend-prod:v1.1.1                                           Shutdown        Shutdown 12 minutes ago       
+ \_ lastpair-prod_api.1   ghcr.io/matteobelin/lastpair-backend-prod:v1.1.0                                           Shutdown        Shutdown 21 minutes ago       
+ \_ lastpair-prod_api.1   ghcr.io/matteobelin/lastpair-backend-prod:v1.1.1                                           Shutdown        Shutdown 22 minutes ago       
+ \_ lastpair-prod_api.1   ghcr.io/matteobelin/lastpair-backend-prod:v1.1.0                                           Shutdown        Shutdown 26 minutes ago       
+lastpair-prod_api.2       ghcr.io/matteobelin/lastpair-backend-prod:v1.1.2                                           Shutdown        Shutdown about a minute ago   
+ \_ lastpair-prod_api.2   ghcr.io/matteobelin/lastpair-backend-preview-pr:963c28da02291109372e2ab667a0dd49ae452b6a   Shutdown        Complete about a minute ago   
+ \_ lastpair-prod_api.2   ghcr.io/matteobelin/lastpair-backend-prod:v1.1.2                                           Running         Running 12 minutes ago        
+ \_ lastpair-prod_api.2   ghcr.io/matteobelin/lastpair-backend-prod:v1.1.1                                           Shutdown        Shutdown 12 minutes ago       
+ \_ lastpair-prod_api.2   ghcr.io/matteobelin/lastpair-backend-prod:v1.1.0                                           Shutdown        Shutdown 21 minutes ago       

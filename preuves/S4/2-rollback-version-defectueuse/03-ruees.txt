@@ -1,0 +1,480 @@
+--- ruée 1 (15:43:24)
+drop 17: 100 pairs, 1000 buyers
+3001 ms {
+  'orders 201': 113,
+  'address 200': 100,
+  'cancel 204': 13,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 887
+}
+{
+  id: 17,
+  name: 'Rush 14:43:25',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 13,
+  consistent: true
+}
+OK: no overselling
+--- ruée 2 (15:43:30)
+drop 18: 100 pairs, 1000 buyers
+2133 ms {
+  'orders 201': 113,
+  'address 200': 100,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'cancel 204': 13,
+  'pay 202': 100,
+  'orders 409 sold_out': 887
+}
+{
+  id: 18,
+  name: 'Rush 14:43:30',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 13,
+  consistent: true
+}
+OK: no overselling
+--- ruée 3 (15:43:36)
+drop 19: 100 pairs, 1000 buyers
+2165 ms {
+  'orders 201': 112,
+  'address 200': 100,
+  'cancel 204': 12,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 888
+}
+{
+  id: 19,
+  name: 'Rush 14:43:36',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 12,
+  consistent: true
+}
+OK: no overselling
+--- ruée 4 (15:43:42)
+drop 20: 100 pairs, 1000 buyers
+2089 ms {
+  'orders 201': 113,
+  'address 200': 100,
+  'cancel 204': 13,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 887
+}
+{
+  id: 20,
+  name: 'Rush 14:43:42',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 13,
+  consistent: true
+}
+OK: no overselling
+--- ruée 5 (15:43:48)
+drop 21: 100 pairs, 1000 buyers
+2019 ms {
+  'orders 201': 109,
+  'address 200': 100,
+  'delivery 200': 100,
+  'cancel 204': 9,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 891
+}
+{
+  id: 21,
+  name: 'Rush 14:43:48',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 9,
+  consistent: true
+}
+OK: no overselling
+--- ruée 6 (15:43:54)
+drop 22: 100 pairs, 1000 buyers
+2022 ms {
+  'orders 201': 112,
+  'address 200': 100,
+  'delivery 200': 100,
+  'cancel 204': 12,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 888
+}
+{
+  id: 22,
+  name: 'Rush 14:43:54',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 12,
+  consistent: true
+}
+OK: no overselling
+--- ruée 7 (15:43:59)
+drop 23: 100 pairs, 1000 buyers
+1930 ms {
+  'orders 201': 113,
+  'address 200': 100,
+  'cancel 204': 13,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 887
+}
+{
+  id: 23,
+  name: 'Rush 14:44:00',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 13,
+  consistent: true
+}
+OK: no overselling
+--- ruée 8 (15:44:05)
+drop 24: 100 pairs, 1000 buyers
+1895 ms {
+  'orders 201': 112,
+  'address 200': 100,
+  'cancel 204': 12,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 888
+}
+{
+  id: 24,
+  name: 'Rush 14:44:06',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 12,
+  consistent: true
+}
+OK: no overselling
+--- ruée 9 (15:44:11)
+drop 25: 100 pairs, 1000 buyers
+1841 ms {
+  'orders 201': 113,
+  'address 200': 100,
+  'cancel 204': 13,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 887
+}
+{
+  id: 25,
+  name: 'Rush 14:44:11',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 13,
+  consistent: true
+}
+OK: no overselling
+--- ruée 10 (15:44:17)
+drop 26: 100 pairs, 1000 buyers
+1726 ms {
+  'orders 201': 110,
+  'address 200': 100,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'cancel 204': 10,
+  'pay 202': 100,
+  'orders 409 sold_out': 890
+}
+{
+  id: 26,
+  name: 'Rush 14:44:17',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 10,
+  consistent: true
+}
+OK: no overselling
+--- ruée 11 (15:44:22)
+drop 27: 100 pairs, 1000 buyers
+1706 ms {
+  'orders 201': 110,
+  'address 200': 100,
+  'cancel 204': 10,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 890
+}
+{
+  id: 27,
+  name: 'Rush 14:44:23',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 10,
+  consistent: true
+}
+OK: no overselling
+--- ruée 12 (15:44:28)
+drop 28: 100 pairs, 1000 buyers
+1832 ms {
+  'orders 201': 114,
+  'address 200': 100,
+  'cancel 204': 14,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 886
+}
+{
+  id: 28,
+  name: 'Rush 14:44:28',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 14,
+  consistent: true
+}
+OK: no overselling
+--- ruée 13 (15:44:33)
+drop 29: 100 pairs, 1000 buyers
+1848 ms {
+  'orders 201': 115,
+  'address 200': 100,
+  'cancel 204': 15,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 885
+}
+{
+  id: 29,
+  name: 'Rush 14:44:34',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 15,
+  consistent: true
+}
+OK: no overselling
+--- ruée 14 (15:44:39)
+drop 30: 100 pairs, 1000 buyers
+1961 ms {
+  'orders 201': 115,
+  'address 200': 100,
+  'delivery 200': 100,
+  'cancel 204': 15,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 885
+}
+{
+  id: 30,
+  name: 'Rush 14:44:39',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 15,
+  consistent: true
+}
+OK: no overselling
+--- ruée 15 (15:44:44)
+drop 31: 100 pairs, 1000 buyers
+2123 ms {
+  'orders 201': 115,
+  'address 200': 100,
+  'cancel 204': 15,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 885
+}
+{
+  id: 31,
+  name: 'Rush 14:44:45',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 15,
+  consistent: true
+}
+OK: no overselling
+--- ruée 16 (15:44:50)
+drop 32: 100 pairs, 1000 buyers
+1798 ms {
+  'orders 201': 113,
+  'address 200': 100,
+  'delivery 200': 100,
+  'cancel 204': 13,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 887
+}
+{
+  id: 32,
+  name: 'Rush 14:44:51',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 13,
+  consistent: true
+}
+OK: no overselling
+--- ruée 17 (15:44:56)
+drop 33: 100 pairs, 1000 buyers
+1975 ms {
+  'orders 201': 108,
+  'address 200': 100,
+  'cancel 204': 8,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 892
+}
+{
+  id: 33,
+  name: 'Rush 14:44:56',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 8,
+  consistent: true
+}
+OK: no overselling
+--- ruée 18 (15:45:02)
+drop 34: 100 pairs, 1000 buyers
+1921 ms {
+  'orders 201': 111,
+  'address 200': 100,
+  'cancel 204': 11,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 889
+}
+{
+  id: 34,
+  name: 'Rush 14:45:02',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 11,
+  consistent: true
+}
+OK: no overselling
+--- ruée 19 (15:45:07)
+drop 35: 100 pairs, 1000 buyers
+2042 ms {
+  'orders 201': 114,
+  'address 200': 100,
+  'cancel 204': 14,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 886
+}
+{
+  id: 35,
+  name: 'Rush 14:45:08',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 14,
+  consistent: true
+}
+OK: no overselling
+--- ruée 20 (15:45:13)
+drop 36: 100 pairs, 1000 buyers
+1920 ms {
+  'orders 201': 116,
+  'address 200': 100,
+  'cancel 204': 16,
+  'delivery 200': 100,
+  'tokens 201': 100,
+  'pay 202': 100,
+  'orders 409 sold_out': 884
+}
+{
+  id: 36,
+  name: 'Rush 14:45:14',
+  stock: 100,
+  remaining: 0,
+  reserved: 0,
+  pending: 0,
+  paid: 100,
+  expired: 0,
+  cancelled: 16,
+  consistent: true
+}
+OK: no overselling

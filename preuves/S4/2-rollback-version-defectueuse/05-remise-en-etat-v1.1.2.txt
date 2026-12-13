@@ -1,0 +1,19 @@
+15:45:21.870  == lastpair-prod : ghcr.io/matteobelin/lastpair-backend-prod:v1.1.2, ghcr.io/matteobelin/lastpair-frontend-prod:v1.1.2 -> http://app.localhost
+15:45:21.887  Updating service proxy_traefik (id: yv9kdtgupzmbabrhmui3l1o0h)
+15:45:27.314  verify: Service yv9kdtgupzmbabrhmui3l1o0h converged
+15:45:27.370  == Migrations (ghcr.io/matteobelin/lastpair-backend-prod:v1.1.2)
+15:45:30.979  Migrations jouées
+15:45:30.997  == Déploiement de lastpair-prod
+15:45:31.024  Updating service lastpair-prod_front (id: d2ca4xvu26101mtth63e9ov05)
+15:45:31.949  Updating service lastpair-prod_db (id: nta2sj5aufzmprg04ammvdx40)
+15:45:32.296  Updating service lastpair-prod_redis (id: 133n92j19bqxetfuvjoqjsvqd)
+15:45:32.638  Updating service lastpair-prod_api (id: lygqiltonmy0hh5hjb5ug1k9y)
+15:45:33.670  Updating service lastpair-prod_worker (id: w603pd7wgwjdfczeevmvub9s8)
+15:46:04.629  verify: Service d2ca4xvu26101mtth63e9ov05 converged
+15:46:09.711  verify: Service nta2sj5aufzmprg04ammvdx40 converged
+15:46:14.784  verify: Service 133n92j19bqxetfuvjoqjsvqd converged
+15:46:44.851  verify: Service lygqiltonmy0hh5hjb5ug1k9y converged
+15:46:44.868  api : créé
+15:46:44.884  worker : completed
+15:46:44.899  front : créé
+15:46:44.914  == lastpair-prod en v1.1.2 : http://app.localhost
