@@ -11,3 +11,5 @@ coverage/
 .vscode/
 .DS_Store
 Thumbs.db
+.claude/skills/prof-docker/
+/cours/
